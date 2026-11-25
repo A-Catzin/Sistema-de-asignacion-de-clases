@@ -86,3 +86,9 @@ npm run test:schedules:emulator    # integración aulas, plantillas, bloques bas
 ```
 
 Para las pruebas aisladas del prototipo de integridad/ciclos (`prototypes/assignment-integrity/`), consultar [README del prototipo](../prototypes/assignment-integrity/README.md).
+
+## Planificación académica (T15, API)
+
+`POST /api/planning` recibe `action: "create-cycle"`, `"create-group"` o `"transition-group"` con sesión y validación de origen. `GET /api/planning?groupId=<id>` devuelve el registro de planificación y sus materias solo dentro del ámbito autorizado; no es el horario general. El administrador puede crear el primer ciclo activo; el avance de cohortes sigue en T19. El cierre solo se confirma como administrador y evalúa las horas activas y el aula en la misma transacción que registra la auditoría.
+
+Con emuladores dedicados y la aplicación local en el puerto 3100 (`./node_modules/.bin/next dev --hostname 127.0.0.1 --port 3100`), ejecutar `node tests/integration/planning-persistence.integration.ts`. La prueba crea datos sintéticos y supone que no hay ciclos activos al inicio. No hay pantalla de planificación en este incremento.

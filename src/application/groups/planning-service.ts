@@ -1,0 +1,187 @@
+import "server-only";
+
+import { randomUUID } from "node:crypto";
+import type { Transaction } from "firebase-admin/firestore";
+import { z } from "zod";
+import { buildAuditRecord, type AuditEventType } from "@/domain/audit/audit-catalog";
+import {
+  canManageUsersAndAdminCatalogs, canMutateGroup, canReadCareer, validateModalityShift,
+  type ActorScope, type GroupStatus
+} from "@/domain/auth/authorization-policy";
+import { checkGroupFinalization } from "@/domain/groups/group-finalization";
+import { normalizeIsoDateList, validateCycleModuleSchedule } from "@/domain/schedules/schedule-catalog";
+import { queueAuditEventInTransaction } from "@/infrastructure/audit/audit-store";
+import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+
+const documentId = z.string().regex(/^[a-z\d][a-z\d_-]{0,119}$/i);
+const statuses = z.enum(["draft", "review", "final", "archived"]);
+const name = z.string().trim().min(2).max(120);
+const cycleInput = z.object({
+  action: z.literal("create-cycle"), code: documentId, name,
+  status: z.enum(["draft", "active"]).default("draft"),
+  module1Dates: z.array(z.string().max(32)).max(366).default([]),
+  module2Dates: z.array(z.string().max(32)).max(366).default([])
+});
+const groupInput = z.object({
+  action: z.literal("create-group"), name, cycleId: documentId, careerId: documentId,
+  quarter: z.number().int().min(1).max(12), classroomId: documentId.nullable().default(null),
+  modality: z.enum(["escolarizado", "modular", "virtual_modular", "maestrias", "sabatino"]),
+  shift: z.enum(["matutino", "vespertino"]),
+  subjects: z.array(z.object({ subjectId: documentId, plannedHoursHundredths: z.number().int().min(0).max(9900) })).max(50)
+});
+const transitionInput = z.object({ action: z.literal("transition-group"), groupId: documentId, nextStatus: statuses });
+const command = z.discriminatedUnion("action", [cycleInput, groupInput, transitionInput]);
+const groupRecord = groupInput.omit({ action: true, subjects: true }).extend({ id: documentId, status: statuses });
+
+const transitions: Record<GroupStatus, readonly GroupStatus[]> = {
+  draft: ["review"], review: ["draft", "final"], final: ["archived"], archived: []
+};
+
+function failure(status: 400 | 403 | 404 | 409, reason: string, error: string) {
+  return { status, body: { ok: false as const, reason, error } };
+}
+
+function success<T extends object>(status: 200 | 201, data: T) {
+  return { status, body: { ok: true as const, ...data } };
+}
+
+const forbidden = () => failure(403, "forbidden", "No tienes permiso para realizar esta operación.");
+const missingGroup = () => failure(404, "group-not-found", "El grupo no existe.");
+
+function audit(tx: Transaction, actor: NonNullable<ActorScope>, eventType: AuditEventType,
+  entityType: "academic_cycle" | "group", id: string, before: Record<string, unknown> | null,
+  after: Record<string, unknown>, correlationId: string) {
+  queueAuditEventInTransaction(tx, buildAuditRecord({ id: randomUUID(), eventType, entityType,
+    entityId: id, actorUid: actor.uid, actorRole: actor.role, before, after, correlationId }));
+}
+
+async function createCycle(actor: NonNullable<ActorScope>, input: z.infer<typeof cycleInput>, correlationId: string) {
+  if (!canManageUsersAndAdminCatalogs(actor).ok) return forbidden();
+  const dates = validateCycleModuleSchedule(input);
+  if (!dates.ok) return failure(400, dates.reason, "Revisa las fechas de los módulos del ciclo.");
+  const db = getAdminFirestore();
+  const ref = db.collection("academicCycles").doc();
+  const code = input.code.toUpperCase();
+  const codeRef = db.collection("academicCycleCodes").doc(code);
+  const activeRef = db.collection("systemLocks").doc("activeAcademicCycle");
+  const cycle = { id: ref.id, code, name: input.name, status: input.status, active: input.status === "active",
+    module1Dates: normalizeIsoDateList(input.module1Dates), module2Dates: normalizeIsoDateList(input.module2Dates) };
+  return db.runTransaction(async (tx) => {
+    if ((await tx.get(codeRef)).exists) return failure(409, "cycle-code-taken", "La clave del ciclo ya existe.");
+    if (cycle.active) {
+      const lock = await tx.get(activeRef);
+      const activeCycles = await tx.get(db.collection("academicCycles").where("status", "==", "active").limit(1));
+      if (lock.exists || !activeCycles.empty) return failure(409, "active-cycle-exists", "Ya existe un ciclo activo.");
+      tx.create(activeRef, { cycleId: ref.id });
+    }
+    tx.create(codeRef, { cycleId: ref.id });
+    tx.create(ref, cycle);
+    audit(tx, actor, "cycle.upsert", "academic_cycle", ref.id, null, cycle, correlationId);
+    return success(201, { cycle });
+  });
+}
+
+async function createGroup(actor: NonNullable<ActorScope>, input: z.infer<typeof groupInput>, correlationId: string) {
+  if (!canMutateGroup(actor, "create", { careerId: input.careerId }).ok) return forbidden();
+  if (!validateModalityShift(input.modality, input.shift)) {
+    return failure(400, "invalid-modality-shift", "El turno no es válido para esa modalidad.");
+  }
+  const { careerId, cycleId, classroomId, subjects } = input;
+  if (new Set(subjects.map((item) => item.subjectId)).size !== subjects.length) {
+    return failure(400, "duplicate-subject", "No puedes repetir una materia dentro del grupo.");
+  }
+  const db = getAdminFirestore();
+  const ref = db.collection("groups").doc();
+  const group = { id: ref.id, name: input.name, careerId, cycleId, classroomId,
+    quarter: input.quarter, modality: input.modality, shift: input.shift, status: "draft" as const };
+  return db.runTransaction(async (tx) => {
+    const [cycle, career, classroom, catalog] = await Promise.all([
+      tx.get(db.collection("academicCycles").doc(cycleId)), tx.get(db.collection("careers").doc(careerId)),
+      classroomId ? tx.get(db.collection("classrooms").doc(classroomId)) : null,
+      Promise.all(subjects.map(({ subjectId }) => tx.get(db.collection("subjects").doc(subjectId))))
+    ]);
+    if (cycle.data()?.status !== "active" || cycle.data()?.active !== true) {
+      return failure(409, "cycle-not-active", "El grupo requiere un ciclo activo.");
+    }
+    if (career.data()?.active !== true || (classroomId && classroom?.data()?.active !== true)) {
+      return failure(400, "inactive-group-reference", "Elige una carrera y un aula activas.");
+    }
+    const groupSubjects = [];
+    for (const [index, subject] of subjects.entries()) {
+      const entry = catalog[index].data();
+      if (entry?.active !== true || entry.careerId !== careerId || typeof entry.code !== "string") {
+        return failure(400, "invalid-group-subject", "Elige materias activas de la carrera del grupo.");
+      }
+      groupSubjects.push({ ...subject, id: `${ref.id}__${subject.subjectId}`, groupId: ref.id,
+        subjectCode: entry.code, status: "active" });
+    }
+    tx.create(ref, group);
+    for (const subject of groupSubjects) tx.create(db.collection("groupSubjects").doc(subject.id), subject);
+    audit(tx, actor, "group.create", "group", ref.id, null, { ...group, subjects: groupSubjects }, correlationId);
+    return success(201, { group, subjects: groupSubjects });
+  });
+}
+
+async function transitionGroup(actor: NonNullable<ActorScope>, input: z.infer<typeof transitionInput>, correlationId: string) {
+  const db = getAdminFirestore();
+  const ref = db.collection("groups").doc(input.groupId);
+  const { nextStatus } = input;
+  return db.runTransaction(async (tx) => {
+    const parsed = groupRecord.safeParse((await tx.get(ref)).data());
+    if (!parsed.success) return missingGroup();
+    const group = parsed.data;
+    const operation = nextStatus === "final" ? "finalize" : nextStatus === "archived" ? "archive" : "transition-status";
+    if (!canMutateGroup(actor, operation, { careerId: group.careerId, currentStatus: group.status, nextStatus }).ok) {
+      return forbidden();
+    }
+    if (!transitions[group.status].includes(nextStatus)) {
+      return failure(409, "invalid-group-transition", "No se permite ese cambio de estado.");
+    }
+    if (nextStatus === "final") {
+      // T16 assignment writes must read the group in their transaction before changing these totals.
+      const [subjects, assignments] = await Promise.all([
+        tx.get(db.collection("groupSubjects").where("groupId", "==", ref.id)),
+        tx.get(db.collection("assignments").where("groupId", "==", ref.id))
+      ]);
+      const activeHours = new Map<string, number>();
+      for (const doc of assignments.docs) {
+        const row = doc.data();
+        if (row.status !== "active") continue;
+        if (typeof row.groupSubjectId !== "string" || !Number.isSafeInteger(row.assignedHoursHundredths) || row.assignedHoursHundredths <= 0) {
+          return failure(409, "invalid-assignment-hours", "Revisa las horas de las asignaciones activas.");
+        }
+        activeHours.set(row.groupSubjectId, (activeHours.get(row.groupSubjectId) ?? 0) + row.assignedHoursHundredths);
+      }
+      const result = checkGroupFinalization(group.modality, group.classroomId, subjects.docs
+        .filter((doc) => doc.data().status === "active")
+        .map((doc) => ({ groupSubjectId: doc.id, plannedHoursHundredths: doc.data().plannedHoursHundredths,
+          activeHoursHundredths: activeHours.get(doc.id) ?? 0 })));
+      if (!result.ok) return failure(409, result.reason, "El grupo todavía no cumple los requisitos de finalización.");
+    }
+
+    tx.update(ref, { status: nextStatus });
+    const updated = { ...group, status: nextStatus };
+    audit(tx, actor, "group.status.change", "group", ref.id, group, updated, correlationId);
+    return success(200, { group: updated });
+  });
+}
+
+export async function executePlanningCommand(actor: NonNullable<ActorScope>, body: unknown, correlationId = randomUUID()) {
+  const parsed = command.safeParse(body);
+  if (!parsed.success) return failure(400, "invalid-planning-input", "Revisa los datos de planificación.");
+  if (parsed.data.action === "create-cycle") return createCycle(actor, parsed.data, correlationId);
+  if (parsed.data.action === "create-group") return createGroup(actor, parsed.data, correlationId);
+  return transitionGroup(actor, parsed.data, correlationId);
+}
+
+export async function getPlanningGroup(actor: NonNullable<ActorScope>, groupId: unknown) {
+  const id = documentId.safeParse(groupId);
+  if (!id.success) return failure(400, "invalid-group-id", "Indica un identificador de grupo válido.");
+  const db = getAdminFirestore();
+  const group = groupRecord.safeParse((await db.collection("groups").doc(id.data).get()).data());
+  if (!group.success) return missingGroup();
+  // The university-wide read policy is for schedules, not this planning record.
+  if (!canReadCareer(actor, group.data.careerId).ok) return forbidden();
+  const subjects = await db.collection("groupSubjects").where("groupId", "==", id.data).get();
+  return success(200, { group: group.data, subjects: subjects.docs.map((doc) => doc.data()) });
+}
