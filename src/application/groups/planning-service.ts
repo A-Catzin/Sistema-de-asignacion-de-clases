@@ -227,8 +227,8 @@ async function changeMembership(actor: NonNullable<ActorScope>, input: z.infer<t
           .where("subjectId", "==", input.subjectId).limit(1));
         if (!history.empty) return failure(409, "subject-already-taken", "La cohorte ya cursó esta materia.");
       }
-      updated = member;
-      tx.set(ref, member);
+      updated = { ...previous, ...member };
+      tx.set(ref, updated);
     } else {
       if (previous?.status !== "active") return failure(404, "group-subject-not-found", "La materia no está activa en el grupo.");
       const assignments = await tx.get(db.collection("assignments").where("groupSubjectId", "==", ref.id).where("status", "==", "active").limit(1));

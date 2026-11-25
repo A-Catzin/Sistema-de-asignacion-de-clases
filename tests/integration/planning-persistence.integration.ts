@@ -285,16 +285,22 @@ test("T15 adds and retires subjects only in authorized open groups, preserving c
   assert.equal((await remove(admin.cookie)).status, 409);
   assert.equal((await member.get()).data()?.status, "active");
   assert.equal((await audit.get()).size, 1);
+  const profile = "PROFILE_" + subjectId.replaceAll("-", "").toUpperCase();
+  await db.collection("teacherProfiles").doc(profile).set({ code: profile, name: profile, active: true });
+  assert.equal((await call({ action: "set-subject-profile", groupId, subjectId, requiredProfileCode: profile }, admin.cookie)).status, 200);
   await assignment.update({ status: "cancelled" });
   assert.equal((await remove(admin.cookie)).status, 200);
   assert.equal((await member.get()).data()?.status, "inactive");
   assert.equal((await assignment.get()).data()?.status, "cancelled");
-  assert.equal((await add(coordinator.cookie)).status, 201);
-  assert.equal((await audit.get()).size, 3);
+  const reactivated = await add(coordinator.cookie);
+  assert.equal(reactivated.status, 201);
+  assert.equal((await member.get()).get("requiredProfileCode"), profile);
+  assert.equal((await reactivated.json()).subject.requiredProfileCode, profile);
+  assert.equal((await audit.get()).size, 4);
   await ref.update({ status: "final" });
   assert.equal((await remove(admin.cookie)).status, 403);
   assert.equal((await add(admin.cookie)).status, 403);
-  assert.equal((await audit.get()).size, 3);
+  assert.equal((await audit.get()).size, 4);
 });
 
 test("T15 serializes changes to the subject set with capacity and finalization", async () => {
