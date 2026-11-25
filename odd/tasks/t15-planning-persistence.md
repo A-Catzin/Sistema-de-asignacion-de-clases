@@ -53,3 +53,4 @@ Verificación: Vitest, TypeScript, ESLint y pruebas HTTP con emuladores locales.
 
 - Cierre de P4: revisión de `57b9540` autorizada por el usuario («1»). R1-001 reproducido: al reactivar, el registro nuevo perdía el perfil específico anterior. Corrección `8e7af7a`: la transacción conserva el perfil, verificado en el documento persistido y la respuesta HTTP. Validación dirigida aprobada y cierre de la revisión confirmado.
 - Cierre de P5 y T15: 39/39 pruebas unitarias, 5/5 HTTP con emuladores, 1/1 recorrido Chromium de escritorio y móvil, tipos, lint y compilación aprobados tras la corrección. Entrega local, sin publicación. T16 queda sin iniciar.
+- Entrega de P5: `240180a`. Evaluación nativa de la interfaz: `under_budget` (sin revisión adicional requerida). El hito puede probarse en Panel → Planificación de grupos.
