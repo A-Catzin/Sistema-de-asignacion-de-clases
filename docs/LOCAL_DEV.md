@@ -89,6 +89,14 @@ Para las pruebas aisladas del prototipo de integridad/ciclos (`prototypes/assign
 
 ## Planificación académica (T15, API)
 
-`POST /api/planning` recibe `action: "create-cycle"`, `"create-group"` o `"transition-group"` con sesión y validación de origen. `GET /api/planning?groupId=<id>` devuelve el registro de planificación y sus materias solo dentro del ámbito autorizado; no es el horario general. El administrador puede crear el primer ciclo activo; el avance de cohortes sigue en T19. El cierre solo se confirma como administrador y evalúa las horas activas y el aula en la misma transacción que registra la auditoría.
+`POST /api/planning` permite crear ciclos y grupos (`create-cycle`, `create-group`) y cambiar estados (`transition-group`) con sesión y validación de origen. `GET /api/planning?groupId=<id>` devuelve el registro de planificación y sus materias solo dentro del ámbito autorizado; no es el horario general. El administrador puede crear el primer ciclo activo; el avance de cohortes sigue en T19. El cierre solo se confirma como administrador y evalúa las horas activas y el aula en la misma transacción que registra la auditoría.
+
+Operaciones de edición en `POST /api/planning` (grupo en borrador o revisión):
+
+| Acción | Campos | Permiso |
+|---|---|---|
+| `update-group` | `groupId` y `changes` con nombre (`name`), cuatrimestre (`quarter`), modalidad/turno (`modality`, `shift`), aula (`classroomId`, admite `null`) o ciclo (`cycleId`). El nuevo ciclo debe estar activo. | Administración |
+| `adjust-subject-hours` | `groupId`, `subjectId` (materia de catálogo), `plannedHoursHundredths` (150 = 1.5 h). Reducir horas no cancela asignaciones; si queda exceso, el cierre se bloquea. | Administración o coordinación de la carrera |
+| `set-subject-profile` | `groupId`, `subjectId`, `requiredProfileCode` (perfil activo o `null` para quitar la excepción). | Administración |
 
 Con emuladores dedicados y la aplicación local en el puerto 3100 (`./node_modules/.bin/next dev --hostname 127.0.0.1 --port 3100`), ejecutar `node tests/integration/planning-persistence.integration.ts`. La prueba crea datos sintéticos y supone que no hay ciclos activos al inicio. No hay pantalla de planificación en este incremento.

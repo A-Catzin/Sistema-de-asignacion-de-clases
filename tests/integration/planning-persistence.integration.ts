@@ -99,6 +99,24 @@ test("T15 persists an authorized plan and gates the audited final transition on 
     call({ action: "transition-group", groupId: group.id, nextStatus }, cookie);
   assert.equal((await move("review", coordinator.cookie)).status, 200);
   const auditQuery = db.collection("auditEvents").where("entityId", "==", group.id);
+  const edit = (changes: object, cookie: string) => call({ action: "update-group", groupId: group.id, changes }, cookie);
+  const storedGroup = db.collection("groups").doc(group.id);
+  const previous = (await storedGroup.get()).data();
+  const beforeEdits = (await auditQuery.get()).size;
+  assert.equal((await edit({ name: "Forbidden rename" }, coordinator.cookie)).status, 403);
+  assert.equal((await edit({ cycleId: draftCycle.cycle.id }, admin.cookie)).status, 409);
+  assert.equal((await edit({ classroomId: "missing" }, admin.cookie)).status, 400);
+  assert.equal((await edit({ status: "final" }, admin.cookie)).status, 400);
+  assert.deepEqual((await storedGroup.get()).data(), previous);
+  assert.equal((await auditQuery.get()).size, beforeEdits);
+  // Simulate the previous cycle having ended; the group may be moved to the current active cycle.
+  await storedGroup.update({ cycleId: draftCycle.cycle.id });
+  assert.equal((await edit({ name: "Renamed fixture", cycleId: cycle.id }, admin.cookie)).status, 200);
+  assert.equal((await storedGroup.get()).data()?.cycleId, cycle.id);
+  const editEvents = (await auditQuery.get()).docs.map(doc => doc.data()).filter(row => row.eventType === "group.update");
+  assert.equal(editEvents.length, 1);
+  assert.equal(editEvents[0].before.name, draft.name);
+  assert.equal(editEvents[0].after.name, "Renamed fixture");
   const auditBeforeRejection = (await auditQuery.get()).size;
   assert.equal((await move("final", coordinator.cookie)).status, 403);
   assert.equal((await move("final", admin.cookie)).status, 409);
@@ -109,13 +127,77 @@ test("T15 persists an authorized plan and gates the audited final transition on 
     await db.collection("assignments").doc().set({ groupId: group.id, groupSubjectId: details.subjects[0].id,
       status, assignedHoursHundredths });
   }
+  const subjectTarget = { groupId: group.id, subjectId: id };
+  const hours = (plannedHoursHundredths: number, cookie: string) =>
+    call({ action: "adjust-subject-hours", ...subjectTarget, plannedHoursHundredths }, cookie);
+  const profile = (requiredProfileCode: string | null, cookie: string) =>
+    call({ action: "set-subject-profile", ...subjectTarget, requiredProfileCode }, cookie);
+  const subjectRef = db.collection("groupSubjects").doc(details.subjects[0].id);
+  const subjectAudit = db.collection("auditEvents").where("entityId", "==", subjectRef.id);
+  const profileCode = "TEST_" + id.replaceAll("-", "").toUpperCase();
+  await db.collection("teacherProfiles").doc(profileCode).set({ active: true });
+  assert.equal((await hours(100, outsider.cookie)).status, 403);
+  assert.equal((await profile(profileCode, coordinator.cookie)).status, 403);
+  assert.equal((await profile("NOT_IN_CATALOG", admin.cookie)).status, 400);
+  assert.equal((await subjectAudit.get()).size, 0);
+  assert.equal((await hours(100, coordinator.cookie)).status, 200);
+  assert.equal((await subjectRef.get()).data()?.plannedHoursHundredths, 100);
+  assert.equal((await move("final", admin.cookie)).status, 409);
+  assert.equal((await profile(profileCode.toLowerCase(), admin.cookie)).status, 200);
+  assert.equal((await subjectRef.get()).data()?.requiredProfileCode, profileCode);
+  assert.equal((await profile(null, admin.cookie)).status, 200);
+  assert.equal((await subjectRef.get()).data()?.requiredProfileCode, null);
+  assert.equal((await hours(150, coordinator.cookie)).status, 200);
+  const changes = (await subjectAudit.get()).docs.map(doc => doc.data());
+  assert.equal(changes.length, 4);
+  assert.ok(changes.some(row => row.actorUid === coordinator.uid && row.before.plannedHoursHundredths === 150
+    && row.after.plannedHoursHundredths === 100 && row.eventType === "group_subject.upsert"));
   const close = await Promise.all([move("final", admin.cookie), move("final", admin.cookie)]);
   assert.deepEqual(close.map((response) => response.status).sort(), [200, 409]);
   assert.equal((await db.collection("groups").doc(group.id).get()).data()?.status, "final");
+  assert.equal((await hours(101, admin.cookie)).status, 403);
+  assert.equal((await profile(profileCode, admin.cookie)).status, 403);
+  assert.equal((await edit({ name: "Closed rename" }, admin.cookie)).status, 409);
+  assert.equal((await subjectAudit.get()).size, 4);
+  assert.equal((await subjectRef.get()).data()?.plannedHoursHundredths, 150);
   const audit = await auditQuery.get();
   const finalEvents = audit.docs.map((doc) => doc.data()).filter((entry) => entry.after?.status === "final");
   assert.equal(finalEvents.length, 1);
   assert.equal(finalEvents[0].actorUid, admin.uid);
   assert.equal(finalEvents[0].before.status, "review");
   assert.equal((await move("review", admin.cookie)).status, 409);
+});
+
+test("T15 rejects protected field changes and serializes an hour reduction with group finalization", async () => {
+  const careerId = randomUUID();
+  const [admin, coordinator] = await Promise.all([actor("admin"), actor("coordinator", careerId)]);
+  const groupId = randomUUID(), subjectId = randomUUID();
+  const groupRef = db.collection("groups").doc(groupId);
+  const subjectRef = db.collection("groupSubjects").doc(`${groupId}__${subjectId}`);
+  await groupRef.set({ id: groupId, careerId, cycleId: "fixture-cycle", name: "Race fixture", quarter: 1,
+    classroomId: "fixture-classroom", modality: "escolarizado", shift: "matutino", status: "review" });
+  await subjectRef.set({ id: subjectRef.id, groupId, subjectId, subjectCode: "RACE", status: "active", plannedHoursHundredths: 150 });
+  await db.collection("assignments").doc().set({ groupId, groupSubjectId: subjectRef.id, status: "active", assignedHoursHundredths: 150 });
+  const audits = db.collection("auditEvents").where("entityId", "in", [groupId, subjectRef.id]);
+  const before = (await subjectRef.get()).data();
+  for (const extra of [{ requiredProfileCode: "SECRET" }, { status: "inactive" }, { groupId: "other" }, { careerId: "other" }]) {
+    const body = { action: "adjust-subject-hours", groupId, subjectId, plannedHoursHundredths: 100, ...extra };
+    const response = await call(body, coordinator.cookie);
+    // Replacing the target group can only select a missing target, never mutate the original.
+    assert.ok([400, 404].includes(response.status));
+    assert.deepEqual((await subjectRef.get()).data(), before);
+    assert.equal((await audits.get()).size, 0);
+  }
+  const responses = await Promise.all([
+    call({ action: "transition-group", groupId, nextStatus: "final" }, admin.cookie),
+    call({ action: "adjust-subject-hours", groupId, subjectId, plannedHoursHundredths: 100 }, coordinator.cookie)
+  ]);
+  const statuses = responses.map(r => r.status);
+  const group = (await groupRef.get()).data();
+  const subject = (await subjectRef.get()).data();
+  assert.ok((statuses[0] === 200 && statuses[1] === 403) || (statuses[0] === 409 && statuses[1] === 200), JSON.stringify(statuses));
+  assert.ok(group?.status !== "final" || subject?.plannedHoursHundredths === 150);
+  assert.equal((await audits.get()).size, 1);
+  assert.deepEqual([group?.status, subject?.plannedHoursHundredths],
+    statuses[0] === 200 ? ["final", 150] : ["review", 100]);
 });

@@ -8,9 +8,14 @@ Verificación: Vitest, TypeScript, ESLint y pruebas HTTP con emuladores locales.
 - S2 — Materias del grupo y alcance: «Alta y consulta en carreras autorizadas; transición `draft` ↔ `review`». Conservar la `Clave`, leer la materia del catálogo en servidor y validar su carrera. Exponer operaciones de escritura únicamente con identidad y ámbito comprobados; la UI y el resto de CRUD quedan fuera de este incremento.
 - S3 — Cierre: «Finalizar exige materias completas, sin horas faltantes o excedidas, y aula salvo `virtual_modular`. Ante incumplimiento conservar estado anterior.» Validar en la transacción contra las materias y asignaciones activas persistidas y auditar la transición de forma atómica. No implementar activación con avance de cohortes (T19).
 
+- S4 — AC24/27: «Crear grupo o cambiarle ciclo requiere ciclo activo»; edición general de grupos abiertos solo por administración. Mantener la carrera y el estado fuera de esta operación.
+- S5 — AC22/23: «Un coordinador puede reducir horas planeadas por debajo de las horas ya asignadas en su carrera, sujeto al estado del grupo.» Solo administración modifica el perfil específico de una materia; quitarlo restablece el uso de los requisitos generales. No editar materias de grupos cerrados.
+
 ## Tasks
 
 - P1 · S1–S3 · inline · Implementado y verificado. Riesgo 2 (controles de autorización) y 4 (transacciones); verificación independiente después de los checks propios. Previsión: ~330–420 líneas de implementación, pruebas y documentación. Sin PR/push.
+
+- P2 · S4–S5 · inline · Implementado y verificado: API de edición y ajustes auditados, pruebas HTTP; riesgos 2 y 4. Misma unidad de edición y superficie transaccional; sin publicación.
 
 ## Log
 
@@ -19,3 +24,9 @@ Verificación: Vitest, TypeScript, ESLint y pruebas HTTP con emuladores locales.
 - Base de trabajo: T14 cerrado; se preserva la regla AC25 y sus cinco pruebas locales preexistentes.
 
 - Verificación: RED HTTP 404 antes de implementar; GREEN con 1 flujo HTTP de emuladores, 39 pruebas unitarias, tipos, lint y build. Verificación independiente S1–S3 y pruebas de concurrencia verificadas; la finalización concurrente dejó exactamente un evento de auditoría.
+
+- Entrega local: `96c642e`; evaluación nativa `under_budget`, revisión adicional no requerida. No se publicó ni desplegó.
+
+- L2 — «Entonces continua con lo demas que falta». Siguiente unidad: edición de grupo y ajuste de horas/perfil en una materia existente.
+- P2: RED HTTP 400 en lugar de 403 antes de implementar la edición. GREEN: 39 pruebas unitarias, 2 pruebas HTTP en emuladores, tipos, lint y build. Verificación independiente S1–S5 y seis carreras entre cierre y reducción de horas: un solo cambio y un solo evento por carrera.
+- Pendiente AC26: la base anterior borraba las asignaciones al eliminar el grupo (migración inicial, líneas 142 y 184); RF-15 restringe el borrado físico al grupo y RF-22 exige conservar asignaciones canceladas. Confirmar la política de historial antes de implementar la baja.

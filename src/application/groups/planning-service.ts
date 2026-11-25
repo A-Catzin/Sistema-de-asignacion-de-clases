@@ -3,9 +3,10 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "firebase-admin/firestore";
 import { z } from "zod";
+import { isValidProfileCode, normalizeProfileCode } from "@/domain/academic/academic-offer";
 import { buildAuditRecord, type AuditEventType } from "@/domain/audit/audit-catalog";
 import {
-  canManageUsersAndAdminCatalogs, canMutateGroup, canReadCareer, validateModalityShift,
+  canManageUsersAndAdminCatalogs, canMutateGroup, canMutateGroupSubject, canReadCareer, validateModalityShift,
   type ActorScope, type GroupStatus
 } from "@/domain/auth/authorization-policy";
 import { checkGroupFinalization } from "@/domain/groups/group-finalization";
@@ -30,7 +31,16 @@ const groupInput = z.object({
   subjects: z.array(z.object({ subjectId: documentId, plannedHoursHundredths: z.number().int().min(0).max(9900) })).max(50)
 });
 const transitionInput = z.object({ action: z.literal("transition-group"), groupId: documentId, nextStatus: statuses });
-const command = z.discriminatedUnion("action", [cycleInput, groupInput, transitionInput]);
+const groupChanges = groupInput.pick({ name: true, cycleId: true, quarter: true, modality: true, shift: true })
+  .partial().extend({ classroomId: documentId.nullable().optional() }).strict()
+  .refine((changes) => Object.keys(changes).length > 0);
+const updateGroupInput = z.object({ action: z.literal("update-group"), groupId: documentId, changes: groupChanges }).strict();
+const subjectTarget = z.object({ groupId: documentId, subjectId: documentId });
+const hoursInput = subjectTarget.extend({ action: z.literal("adjust-subject-hours"),
+  plannedHoursHundredths: groupInput.shape.subjects.element.shape.plannedHoursHundredths }).strict();
+const profileInput = subjectTarget.extend({ action: z.literal("set-subject-profile"),
+  requiredProfileCode: z.string().max(120).refine(isValidProfileCode).transform(normalizeProfileCode).nullable() }).strict();
+const command = z.discriminatedUnion("action", [cycleInput, groupInput, transitionInput, updateGroupInput, hoursInput, profileInput]);
 const groupRecord = groupInput.omit({ action: true, subjects: true }).extend({ id: documentId, status: statuses });
 
 const transitions: Record<GroupStatus, readonly GroupStatus[]> = {
@@ -49,7 +59,7 @@ const forbidden = () => failure(403, "forbidden", "No tienes permiso para realiz
 const missingGroup = () => failure(404, "group-not-found", "El grupo no existe.");
 
 function audit(tx: Transaction, actor: NonNullable<ActorScope>, eventType: AuditEventType,
-  entityType: "academic_cycle" | "group", id: string, before: Record<string, unknown> | null,
+  entityType: "academic_cycle" | "group" | "group_subject", id: string, before: Record<string, unknown> | null,
   after: Record<string, unknown>, correlationId: string) {
   queueAuditEventInTransaction(tx, buildAuditRecord({ id: randomUUID(), eventType, entityType,
     entityId: id, actorUid: actor.uid, actorRole: actor.role, before, after, correlationId }));
@@ -122,6 +132,66 @@ async function createGroup(actor: NonNullable<ActorScope>, input: z.infer<typeof
   });
 }
 
+async function updateGroup(actor: NonNullable<ActorScope>, input: z.infer<typeof updateGroupInput>, correlationId: string) {
+  const db = getAdminFirestore();
+  const ref = db.collection("groups").doc(input.groupId);
+  return db.runTransaction(async (tx) => {
+    const current = groupRecord.safeParse((await tx.get(ref)).data());
+    if (!current.success) return missingGroup();
+    const group = current.data;
+    if (!canMutateGroup(actor, "update-general", { careerId: group.careerId, currentStatus: group.status }).ok) return forbidden();
+    if (group.status !== "draft" && group.status !== "review") {
+      return failure(409, "group-closed", "El grupo ya no admite cambios.");
+    }
+    const updated = { ...group, ...input.changes };
+    if (!validateModalityShift(updated.modality, updated.shift)) {
+      return failure(400, "invalid-modality-shift", "El turno no es válido para esa modalidad.");
+    }
+    if (updated.cycleId !== group.cycleId) {
+      const cycle = (await tx.get(db.collection("academicCycles").doc(updated.cycleId))).data();
+      if (cycle?.status !== "active" || cycle.active !== true) {
+        return failure(409, "cycle-not-active", "El grupo requiere un ciclo activo.");
+      }
+    }
+    if (updated.classroomId && updated.classroomId !== group.classroomId) {
+      const classroom = await tx.get(db.collection("classrooms").doc(updated.classroomId));
+      if (classroom.data()?.active !== true) return failure(400, "inactive-group-reference", "Elige un aula activa.");
+    }
+    tx.update(ref, input.changes);
+    audit(tx, actor, "group.update", "group", ref.id, group, updated, correlationId);
+    return success(200, { group: updated });
+  });
+}
+
+async function editGroupSubject(actor: NonNullable<ActorScope>, input: z.infer<typeof hoursInput> | z.infer<typeof profileInput>,
+  correlationId: string) {
+  const db = getAdminFirestore();
+  const groupRef = db.collection("groups").doc(input.groupId);
+  const subjectRef = db.collection("groupSubjects").doc(`${input.groupId}__${input.subjectId}`);
+  return db.runTransaction(async (tx) => {
+    const group = groupRecord.safeParse((await tx.get(groupRef)).data());
+    if (!group.success) return missingGroup();
+    const operation = input.action === "adjust-subject-hours" ? "adjust-hours" : "change-profile";
+    if (!canMutateGroupSubject(actor, operation, { careerId: group.data.careerId, groupStatus: group.data.status }).ok) {
+      return forbidden();
+    }
+    const subject = (await tx.get(subjectRef)).data();
+    if (subject?.groupId !== groupRef.id || subject.subjectId !== input.subjectId || subject.status !== "active") {
+      return failure(404, "group-subject-not-found", "La materia no está activa en el grupo.");
+    }
+    if (input.action === "set-subject-profile" && input.requiredProfileCode !== null) {
+      const profile = await tx.get(db.collection("teacherProfiles").doc(input.requiredProfileCode));
+      if (profile.data()?.active !== true) return failure(400, "invalid-required-profile", "Elige un perfil docente activo.");
+    }
+    const changes = input.action === "adjust-subject-hours"
+      ? { plannedHoursHundredths: input.plannedHoursHundredths } : { requiredProfileCode: input.requiredProfileCode };
+    const updated = { ...subject, ...changes };
+    tx.update(subjectRef, { ...changes });
+    audit(tx, actor, "group_subject.upsert", "group_subject", subjectRef.id, subject, updated, correlationId);
+    return success(200, { subject: updated });
+  });
+}
+
 async function transitionGroup(actor: NonNullable<ActorScope>, input: z.infer<typeof transitionInput>, correlationId: string) {
   const db = getAdminFirestore();
   const ref = db.collection("groups").doc(input.groupId);
@@ -171,7 +241,9 @@ export async function executePlanningCommand(actor: NonNullable<ActorScope>, bod
   if (!parsed.success) return failure(400, "invalid-planning-input", "Revisa los datos de planificación.");
   if (parsed.data.action === "create-cycle") return createCycle(actor, parsed.data, correlationId);
   if (parsed.data.action === "create-group") return createGroup(actor, parsed.data, correlationId);
-  return transitionGroup(actor, parsed.data, correlationId);
+  if (parsed.data.action === "update-group") return updateGroup(actor, parsed.data, correlationId);
+  if (parsed.data.action === "transition-group") return transitionGroup(actor, parsed.data, correlationId);
+  return editGroupSubject(actor, parsed.data, correlationId);
 }
 
 export async function getPlanningGroup(actor: NonNullable<ActorScope>, groupId: unknown) {
