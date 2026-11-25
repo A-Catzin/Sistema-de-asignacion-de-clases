@@ -69,6 +69,7 @@ En dos terminales desde la raíz:
    - `http://127.0.0.1:3000/carreras` — oferta académica (perfiles docentes, carreras y materias por ámbito).
    - `http://127.0.0.1:3000/docentes` — docentes, perfiles disponibles, coordinador responsable, tope de horas y carga activa desglosada.
    - `http://127.0.0.1:3000/aulas` — aulas, plantillas horarias por modalidad/turno y bloques base o personalizados con módulos `0|1|2`.
+   - `http://127.0.0.1:3000/grupos` — planificación de grupos, materias e historial de bajas por carrera.
    - `http://127.0.0.1:3000/admin` — aprovisionamiento administrativo y control de cuentas (solo `admin` activo; consulta de auditoría en `/api/admin/audit`).
 
 ## Comandos de calidad y pruebas
@@ -87,7 +88,14 @@ npm run test:schedules:emulator    # integración aulas, plantillas, bloques bas
 
 Para las pruebas aisladas del prototipo de integridad/ciclos (`prototypes/assignment-integrity/`), consultar [README del prototipo](../prototypes/assignment-integrity/README.md).
 
-## Planificación académica (T15, API)
+## Probar la planificación académica (T15)
+
+1. Iniciar sesión con una cuenta de prueba activa y abrir **Panel → Planificación de grupos** (`/grupos`).
+2. Con una carrera y materias activas de **Oferta académica**, administración puede crear el primer ciclo activo en **Ciclos escolares** e indicar fechas de módulos. Seleccionar la carrera en el directorio y pulsar **Filtrar grupos**.
+3. Crear un grupo. En su ficha, seleccionar una materia de esa carrera, indicar horas semanales y pulsar **Agregar materia**. Recargar para verificar la persistencia. Un coordinador puede ajustar las horas en su carrera; retirar la materia es exclusivo de administración y requiere que no tenga asignaciones activas.
+4. Enviar el grupo a revisión. La asignación de docentes y bloques a materias corresponde a T16; el cierre rechazará un grupo incompleto. El historial de un grupo eliminado se abre desde el mismo directorio.
+
+### API
 
 `POST /api/planning` permite crear ciclos y grupos (`create-cycle`, `create-group`) y cambiar estados (`transition-group`) con sesión y validación de origen. `GET /api/planning?groupId=<id>` devuelve el registro de planificación y sus materias solo dentro del ámbito autorizado; no es el horario general. El administrador puede crear el primer ciclo activo; el avance de cohortes sigue en T19. El cierre solo se confirma como administrador y evalúa las horas activas y el aula en la misma transacción que registra la auditoría.
 
@@ -99,8 +107,10 @@ Operaciones de edición en `POST /api/planning` (grupo en borrador o revisión):
 | `adjust-subject-hours` | `groupId`, `subjectId` (materia de catálogo), `plannedHoursHundredths` (150 = 1.5 h). Reducir horas no cancela asignaciones; si queda exceso, el cierre se bloquea. | Administración o coordinación de la carrera |
 | `set-subject-profile` | `groupId`, `subjectId`, `requiredProfileCode` (perfil activo o `null` para quitar la excepción). | Administración |
 
+Para incorporar una materia a un grupo abierto, enviar `add-group-subject` con `groupId`, `subjectId` y `plannedHoursHundredths`; puede hacerlo administración o la coordinación de esa carrera. Para retirarla, administración envía `remove-group-subject` con ambos identificadores. La baja es lógica y conserva los registros cancelados.
+
 **Baja e historial (AC26):** administración puede enviar `{"action":"delete-group","groupId":"<id>"}` a `POST /api/planning`. La operación elimina el grupo, inactiva sus materias, cancela las asignaciones activas y registra una auditoría. No borra asignaciones. Una cohorte activa o un vínculo que no se pueda verificar impiden toda la operación.
 
 `GET /api/planning/history/<id>` muestra a administración y a los coordinadores de la carrera el nombre del grupo, su fecha de baja y las asignaciones tal como estaban antes de la baja (docente, clave de materia, horas y estado). Un estado histórico `active` **no** cuenta como carga actual. No hay operación de escritura en esta ruta. Los grupos que exceden el presupuesto de 500 escrituras por baja se rechazan sin cambios.
 
-Con emuladores dedicados y la aplicación local en el puerto 3100 (`./node_modules/.bin/next dev --hostname 127.0.0.1 --port 3100`), ejecutar `node tests/integration/planning-persistence.integration.ts`. La prueba crea datos sintéticos y supone que no hay ciclos activos al inicio. No hay pantalla de planificación en este incremento.
+Con emuladores dedicados y la aplicación local en el puerto 3100 (`./node_modules/.bin/next dev --hostname 127.0.0.1 --port 3100`), ejecutar `node tests/integration/planning-persistence.integration.ts`. La prueba crea datos sintéticos y supone que no hay ciclos activos al inicio. La prueba de navegador `node --test tests/browser/planning.smoke.mjs` usa el mismo servidor, Chromium y Playwright instalados localmente; si son externos, indicar `PLAYWRIGHT_MODULE` (ruta al paquete) y `CHROMIUM_PATH` (ejecutable). Ejecutar primero la integración HTTP y luego la de navegador en emuladores desechables: ambas crean datos ficticios; el recorrido de navegador puede crear un ciclo activo.

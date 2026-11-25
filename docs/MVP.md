@@ -26,4 +26,4 @@ En las notas de las tareas relacionadas, registrar la referencia del cambio, ent
 
 **Validación del MVP interno:** se probará principalmente en computadora y también en celular. El solicitante dará el visto bueno o comunicará los ajustes necesarios después de la junta de presentación. La junta no tiene fecha acordada y este visto bueno no autoriza el despliegue a producción.
 
-**Punto de partida:** todavía no hay aplicación destino ejecutable. La primera prueba es D0 (T05, después de T01–T03); la primera pantalla se podrá revisar en D1 (T06). Este plan no inicia implementación ni despliegue.
+**Prueba local:** para el entorno y el recorrido de planificación de D2, ver [LOCAL_DEV](LOCAL_DEV.md#probar-la-planificación-académica-t15). El estado de cada tarea se registra en [TASKS](TASKS.md); el flujo de asignación de D3 requiere T16–T17.

@@ -25,7 +25,7 @@ Verificación: Vitest, TypeScript, ESLint y pruebas HTTP con emuladores locales.
 - P3 · S6 · inline · Implementado y verificado: baja física con historial y auditoría atómicos. Riesgos 1, 2 y 4; verificación independiente.
 
 - P4 · S7 · inline · Implementado y verificado; mutaciones transaccionales y pruebas de permisos (riesgos 2 y 4).
-- P5 · S8 · inline · Dependiente de P4: conectar la interfaz a los comandos verificados, probar el flujo en navegador y actualizar el tablero. Entrega single-pr local; sin publicar.
+- P5 · S8 · inline · Completado: interfaz conectada a los comandos verificados, flujo probado en navegador y tablero actualizado. Entrega single-pr local; sin publicar.
 
 ## Log
 
@@ -48,3 +48,8 @@ Verificación: Vitest, TypeScript, ESLint y pruebas HTTP con emuladores locales.
 
 - L4 — «Bien continua para ya tenerlo cerrado». Cierre de T15; no incluye asignaciones de T16 ni despliegue.
 - P4: RED HTTP 400 para el comando antes de su implementación. GREEN: alta y reactivación por ámbito, baja lógica solo por administración, denegaciones sin cambios y carreras con finalización/límite de 50 verificadas en emuladores.
+- P4: commit local `57b9540`; la evaluación nativa pide consentimiento para revisión de la política de autorización.
+- P5: interfaz implementada y verificada; falta registrar el commit y el cierre del tablero tras la decisión de revisión de P4. `/grupos` pasó de 404 a accesible con sesión; pruebas en Chromium 1366 × 900 y 390 × 844, sin desbordamiento y sin acceso a carrera ajena. Se ajustó la etiqueta del selector. Suite final: 39 unitarias, 5 HTTP y 1 de navegador; build, tipos y lint correctos. Una ejecución de la sonda se interrumpió al reiniciar el emulador; la repetición completa en emuladores limpios y la verificación independiente pasaron.
+
+- Cierre de P4: revisión de `57b9540` autorizada por el usuario («1»). R1-001 reproducido: al reactivar, el registro nuevo perdía el perfil específico anterior. Corrección `8e7af7a`: la transacción conserva el perfil, verificado en el documento persistido y la respuesta HTTP. Validación dirigida aprobada y cierre de la revisión confirmado.
+- Cierre de P5 y T15: 39/39 pruebas unitarias, 5/5 HTTP con emuladores, 1/1 recorrido Chromium de escritorio y móvil, tipos, lint y compilación aprobados tras la corrección. Entrega local, sin publicación. T16 queda sin iniciar.

@@ -1,5 +1,7 @@
 # Sistema de asignación de clases
 
+**Aplicación actual (Next.js y Firebase):** sigue la [guía de arranque local](docs/LOCAL_DEV.md) para probar la planificación de grupos. El [tablero](docs/TASKS.md) indica qué está implementado. Las instrucciones de Supabase a continuación corresponden al sistema anterior de referencia.
+
 Aplicación web para apoyar a la coordinación académica en la administración de docentes, materias, grupos, aulas y horarios. Permite organizar ciclos y cohortes, registrar asignaciones y detectar conflictos de horarios, perfiles y carga docente.
 
 ## Funcionalidades

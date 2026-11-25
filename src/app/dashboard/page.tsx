@@ -63,8 +63,7 @@ export default async function DashboardPage() {
               .
             </p>
             <p className="text-sm text-muted">
-              Siguiente etapa: <strong>T15</strong> (ciclos escolares con fechas de módulos 1 y 2,
-              grupos y materias del grupo).
+              Desde planificación puedes preparar los grupos y sus materias por ciclo escolar.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <Link
@@ -85,6 +84,7 @@ export default async function DashboardPage() {
               >
                 Aulas y bloques
               </Link>
+              <Link href="/grupos" className="focus-ring rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft">Planificación de grupos</Link>
               {user.role === "admin" ? (
                 <Link
                   href="/admin"
