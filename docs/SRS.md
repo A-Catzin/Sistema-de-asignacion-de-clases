@@ -129,7 +129,7 @@ Los identificadores RF son propios de este SRS; F y AC conservan los identificad
 | RF-12 | Permitir al coordinador la transición `draft` ↔ `review` dentro de su ámbito; reservar a administración cambios generales del grupo, finalización/archivo y borrado de materia según la regla de referencia. | F06; AC24 |
 | RF-13 | Para finalizar un grupo, exigir materias completas, sin horas faltantes ni excedidas, y aula salvo modalidad `virtual_modular`. Si falla, conservar el estado previo. | F06; AC25 |
 | RF-14 | Permitir al coordinador reducir horas planeadas por debajo de las ya asignadas dentro de su ámbito y sujeto a las restricciones del estado del grupo. Esta excepción no elimina la comprobación al finalizar. | F04, F06; AC22, AC25 |
-| RF-15 | Permitir borrado físico de grupo solo al administrador y nunca cuando esté ligado a una cohorte activa; comprobar resultado y auditoría sin extender la excepción a otros borrados. | F06; AC26 |
+| RF-15 | Permitir borrado físico de grupo solo al administrador y nunca cuando esté ligado a una cohorte activa; conservar las asignaciones como historial de solo lectura por carrera, retirar su carga activa y auditar la baja sin extender el borrado físico a otros registros. | F06; AC26 |
 
 ### 5.4 Asignaciones, carga y conflictos
 

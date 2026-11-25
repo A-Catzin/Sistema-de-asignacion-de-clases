@@ -40,7 +40,8 @@ const hoursInput = subjectTarget.extend({ action: z.literal("adjust-subject-hour
   plannedHoursHundredths: groupInput.shape.subjects.element.shape.plannedHoursHundredths }).strict();
 const profileInput = subjectTarget.extend({ action: z.literal("set-subject-profile"),
   requiredProfileCode: z.string().max(120).refine(isValidProfileCode).transform(normalizeProfileCode).nullable() }).strict();
-const command = z.discriminatedUnion("action", [cycleInput, groupInput, transitionInput, updateGroupInput, hoursInput, profileInput]);
+const deleteGroupInput = z.object({ action: z.literal("delete-group"), groupId: documentId }).strict();
+const command = z.discriminatedUnion("action", [cycleInput, groupInput, transitionInput, updateGroupInput, hoursInput, profileInput, deleteGroupInput]);
 const groupRecord = groupInput.omit({ action: true, subjects: true }).extend({ id: documentId, status: statuses });
 
 const transitions: Record<GroupStatus, readonly GroupStatus[]> = {
@@ -60,7 +61,7 @@ const missingGroup = () => failure(404, "group-not-found", "El grupo no existe."
 
 function audit(tx: Transaction, actor: NonNullable<ActorScope>, eventType: AuditEventType,
   entityType: "academic_cycle" | "group" | "group_subject", id: string, before: Record<string, unknown> | null,
-  after: Record<string, unknown>, correlationId: string) {
+  after: Record<string, unknown> | null, correlationId: string) {
   queueAuditEventInTransaction(tx, buildAuditRecord({ id: randomUUID(), eventType, entityType,
     entityId: id, actorUid: actor.uid, actorRole: actor.role, before, after, correlationId }));
 }
@@ -236,11 +237,92 @@ async function transitionGroup(actor: NonNullable<ActorScope>, input: z.infer<ty
   });
 }
 
+// T16 writers must verify the live group inside their transaction. History has no mutation API.
+async function deleteGroup(actor: NonNullable<ActorScope>, groupId: string, correlationId: string) {
+  if (!canManageUsersAndAdminCatalogs(actor).ok) return forbidden();
+  const db = getAdminFirestore();
+  const groupRef = db.collection("groups").doc(groupId);
+  const historyRef = db.collection("deletedGroupHistory").doc(groupId);
+  const deletedAtIso = new Date().toISOString();
+  return db.runTransaction(async (tx) => {
+    const raw = (await tx.get(groupRef)).data();
+    if (!raw) return missingGroup();
+    const parsed = groupRecord.safeParse(raw);
+    if (!parsed.success || parsed.data.id !== groupId) {
+      return failure(409, "invalid-group-record", "No se pudo verificar el grupo para su eliminación.");
+    }
+    const group = parsed.data;
+    let cohortStatus: string | undefined;
+    if (raw.cohortGroupId != null) {
+      const cohortId = documentId.safeParse(raw.cohortGroupId);
+      if (cohortId.success) cohortStatus = (await tx.get(db.collection("cohorts").doc(cohortId.data))).data()?.status;
+      if (!cohortStatus || !["active", "completed", "archived"].includes(cohortStatus)) {
+        return failure(409, "unverified-cohort", "No se pudo verificar la cohorte vinculada.");
+      }
+    }
+    if (!canMutateGroup(actor, "delete-physical", { careerId: group.careerId, linkedToActiveCohort: cohortStatus === "active" }).ok) {
+      return failure(409, "group-linked-to-active-cohort", "No se puede eliminar un grupo vinculado a una cohorte activa.");
+    }
+    if ((await tx.get(historyRef)).exists) return failure(409, "history-exists", "Ya existe un historial para este grupo.");
+    const [subjects, assignments] = await Promise.all([
+      tx.get(db.collection("groupSubjects").where("groupId", "==", groupId).limit(501)),
+      tx.get(db.collection("assignments").where("groupId", "==", groupId).limit(501))
+    ]);
+    const active = assignments.docs.filter(row => row.get("status") === "active");
+    if (3 + subjects.size + assignments.size + active.length > 500) {
+      return failure(409, "group-too-large", "El grupo excede el límite de baja atómica. No se realizaron cambios.");
+    }
+    const bySubject = new Map(subjects.docs.map(doc => [doc.id, doc.data()]));
+    const teacherIds = new Set<string>();
+    for (const assignment of assignments.docs) {
+      const row = assignment.data();
+      if (!["active", "cancelled"].includes(row.status) || !bySubject.has(row.groupSubjectId)
+          || !documentId.safeParse(row.teacherId).success || !Number.isSafeInteger(row.assignedHoursHundredths)
+          || row.assignedHoursHundredths <= 0) {
+        return failure(409, "invalid-history-source", "Revisa las asignaciones antes de eliminar el grupo.");
+      }
+      teacherIds.add(row.teacherId);
+    }
+    const teachers = new Map(await Promise.all([...teacherIds].map(async id =>
+      [id, (await tx.get(db.collection("teachers").doc(id))).data()?.name ?? null] as const)));
+    tx.create(historyRef, { ...group, cohortGroupId: raw.cohortGroupId ?? null, deletedAtIso });
+    for (const assignment of assignments.docs) {
+      const row = assignment.data();
+      const subject = bySubject.get(row.groupSubjectId)!;
+      // Keep the original row and freeze the user-facing values before releasing active load.
+      tx.create(historyRef.collection("assignments").doc(assignment.id), {
+        id: assignment.id, teacherId: row.teacherId, teacherName: teachers.get(row.teacherId) ?? null,
+        groupSubjectId: row.groupSubjectId, subjectId: subject.subjectId, subjectCode: subject.subjectCode ?? null,
+        assignedHoursHundredths: row.assignedHoursHundredths, status: row.status,
+        scheduleBlockId: row.scheduleBlockId ?? null, classroomId: row.classroomId ?? group.classroomId,
+        module: row.module ?? null
+      });
+      if (row.status === "active") tx.update(assignment.ref, { status: "cancelled", cancelledAtIso: deletedAtIso, cancellationReason: "group-deleted" });
+    }
+    for (const subject of subjects.docs) tx.update(subject.ref, { status: "inactive" });
+    tx.delete(groupRef);
+    audit(tx, actor, "group.delete", "group", groupId, { ...group, cohortGroupId: raw.cohortGroupId ?? null,
+      assignmentCount: assignments.size, releasedAssignmentCount: active.length }, null, correlationId);
+    return success(200, { groupId, archivedAssignments: assignments.size });
+  });
+}
+
+export async function readDeletedGroupHistory(actor: NonNullable<ActorScope>, groupId: string) {
+  if (!documentId.safeParse(groupId).success) return failure(400, "invalid-group-id", "Identificador de grupo inválido.");
+  const ref = getAdminFirestore().collection("deletedGroupHistory").doc(groupId);
+  const group = (await ref.get()).data();
+  if (!group) return missingGroup();
+  if (!canReadCareer(actor, group.careerId).ok) return forbidden();
+  const records = await ref.collection("assignments").get();
+  return success(200, { group, assignments: records.docs.map(doc => doc.data()) });
+}
+
 export async function executePlanningCommand(actor: NonNullable<ActorScope>, body: unknown, correlationId = randomUUID()) {
   const parsed = command.safeParse(body);
   if (!parsed.success) return failure(400, "invalid-planning-input", "Revisa los datos de planificación.");
   if (parsed.data.action === "create-cycle") return createCycle(actor, parsed.data, correlationId);
   if (parsed.data.action === "create-group") return createGroup(actor, parsed.data, correlationId);
+  if (parsed.data.action === "delete-group") return deleteGroup(actor, parsed.data.groupId, correlationId);
   if (parsed.data.action === "update-group") return updateGroup(actor, parsed.data, correlationId);
   if (parsed.data.action === "transition-group") return transitionGroup(actor, parsed.data, correlationId);
   return editGroupSubject(actor, parsed.data, correlationId);

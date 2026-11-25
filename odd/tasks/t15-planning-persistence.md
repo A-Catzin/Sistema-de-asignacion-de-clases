@@ -11,11 +11,15 @@ Verificación: Vitest, TypeScript, ESLint y pruebas HTTP con emuladores locales.
 - S4 — AC24/27: «Crear grupo o cambiarle ciclo requiere ciclo activo»; edición general de grupos abiertos solo por administración. Mantener la carrera y el estado fuera de esta operación.
 - S5 — AC22/23: «Un coordinador puede reducir horas planeadas por debajo de las horas ya asignadas en su carrera, sujeto al estado del grupo.» Solo administración modifica el perfil específico de una materia; quitarlo restablece el uso de los requisitos generales. No editar materias de grupos cerrados.
 
+- S6 — AC26: «Cuando el administrador elimine un grupo sin cohorte activa, querés que sus asignaciones se conserven como historial de solo lectura?» Respuesta: «sI». Impedir la baja con cohorte activa, conservar la asignación y sus horas sin computarla como activa, y permitir consulta por ámbito sin edición.
+
 ## Tasks
 
 - P1 · S1–S3 · inline · Implementado y verificado. Riesgo 2 (controles de autorización) y 4 (transacciones); verificación independiente después de los checks propios. Previsión: ~330–420 líneas de implementación, pruebas y documentación. Sin PR/push.
 
 - P2 · S4–S5 · inline · Implementado y verificado: API de edición y ajustes auditados, pruebas HTTP; riesgos 2 y 4. Misma unidad de edición y superficie transaccional; sin publicación.
+
+- P3 · S6 · inline · Implementado y verificado: baja física con historial y auditoría atómicos. Riesgos 1, 2 y 4; verificación independiente.
 
 ## Log
 
@@ -30,3 +34,7 @@ Verificación: Vitest, TypeScript, ESLint y pruebas HTTP con emuladores locales.
 - L2 — «Entonces continua con lo demas que falta». Siguiente unidad: edición de grupo y ajuste de horas/perfil en una materia existente.
 - P2: RED HTTP 400 en lugar de 403 antes de implementar la edición. GREEN: 39 pruebas unitarias, 2 pruebas HTTP en emuladores, tipos, lint y build. Verificación independiente S1–S5 y seis carreras entre cierre y reducción de horas: un solo cambio y un solo evento por carrera.
 - Pendiente AC26: la base anterior borraba las asignaciones al eliminar el grupo (migración inicial, líneas 142 y 184); RF-15 restringe el borrado físico al grupo y RF-22 exige conservar asignaciones canceladas. Confirmar la política de historial antes de implementar la baja.
+- Entrega P2: `1cd44d2`; evaluación nativa de la unidad: `under_budget`. Sin despliegue ni publicación.
+
+- L3 — «sI». Aprueba conservar las asignaciones como historial de solo lectura al borrar el grupo.
+- P3: RED HTTP 400 en lugar de 403 antes de implementar la baja. GREEN: 39 pruebas unitarias, 3 de integración HTTP, tipos, lint y build. Verificación independiente: vínculo de cohorte inválido, grupo grande y asignación inválida rechazados sin cambios; segundo intento concurrente sin segunda auditoría; métodos de escritura al historial devuelven 405.

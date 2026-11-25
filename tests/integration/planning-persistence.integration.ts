@@ -201,3 +201,61 @@ test("T15 rejects protected field changes and serializes an hour reduction with 
   assert.deepEqual([group?.status, subject?.plannedHoursHundredths],
     statuses[0] === 200 ? ["final", 150] : ["review", 100]);
 });
+
+test("AC26 deletes only unprotected groups and preserves scoped, read-only assignment history", async () => {
+  const groupId = randomUUID(), careerId = randomUUID(), cohortId = randomUUID();
+  const [admin, coordinator, outsider] = await Promise.all([actor("admin"), actor("coordinator", careerId), actor("coordinator", randomUUID())]);
+  const group = db.collection("groups").doc(groupId);
+  const archive = db.collection("deletedGroupHistory").doc(groupId);
+  const subject = db.collection("groupSubjects").doc(groupId + "__subject");
+  const teacher = db.collection("teachers").doc();
+  const cohort = db.collection("cohorts").doc(cohortId);
+  const rows = ["active", "cancelled"].map(() => db.collection("assignments").doc());
+  await Promise.all([
+    group.set({ id: groupId, careerId, name: "Group fixture", cohortGroupId: cohortId, cycleId: "fixture-cycle",
+      modality: "escolarizado", shift: "matutino", quarter: 1, classroomId: null, status: "review" }),
+    subject.set({ groupId, subjectId: "subject", subjectCode: "ISC06", status: "active" }),
+    teacher.set({ name: "Teacher fixture" }), cohort.set({ status: "active" }),
+    ...rows.map((ref, i) => ref.set({ groupId, groupSubjectId: subject.id, teacherId: teacher.id,
+      assignedHoursHundredths: 150 + i, status: i ? "cancelled" : "active" }))
+  ]);
+  const remove = (cookie: string) => call({ action: "delete-group", groupId }, cookie);
+  const read = (cookie?: string) => fetch(base + "/api/planning/history/" + groupId, { headers: cookie ? { Cookie: cookie } : {} });
+  const audits = db.collection("auditEvents").where("entityId", "==", groupId);
+  assert.equal((await remove(coordinator.cookie)).status, 403);
+  assert.equal((await remove(admin.cookie)).status, 409);
+  assert.equal((await group.get()).exists, true);
+  assert.equal((await rows[0].get()).data()?.status, "active");
+  assert.equal((await archive.get()).exists, false);
+  assert.equal((await audits.get()).size, 0);
+  await cohort.delete();
+  assert.equal((await remove(admin.cookie)).status, 409);
+  assert.equal((await group.get()).exists, true);
+  assert.equal((await audits.get()).size, 0);
+  await cohort.set({ status: "archived" });
+  const results = await Promise.all([remove(admin.cookie), remove(admin.cookie)]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 404]);
+  assert.equal((await group.get()).exists, false);
+  assert.equal((await subject.get()).data()?.status, "inactive");
+  assert.deepEqual(await Promise.all(rows.map(async r => (await r.get()).data()?.status)), ["cancelled", "cancelled"]);
+  assert.equal((await audits.get()).size, 1);
+  assert.equal((await audits.get()).docs[0].data().actorUid, admin.uid);
+  assert.equal((await read()).status, 401);
+  assert.equal((await read(outsider.cookie)).status, 403);
+  assert.equal((await read(admin.cookie)).status, 200);
+  for (const method of ["PATCH", "DELETE", "POST", "PUT"]) {
+    const denied = await fetch(base + "/api/planning/history/" + groupId, { method, headers: { Cookie: admin.cookie } });
+    assert.equal(denied.status, 405);
+  }
+  await teacher.update({ name: "Renamed teacher" });
+  const response = await read(coordinator.cookie);
+  assert.equal(response.status, 200);
+  const history = await response.json();
+  assert.equal(history.group.name, "Group fixture");
+  assert.deepEqual(history.assignments.sort((a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id))
+    .map((row: Record<string, unknown>) => [row.id, row.status, row.teacherName, row.subjectCode, row.assignedHoursHundredths]),
+    rows.map((r, i) => [r.id, i ? "cancelled" : "active", "Teacher fixture", "ISC06", 150 + i])
+      .sort((a,b) => String(a[0]).localeCompare(String(b[0]))));
+  assert.equal((await call({ action: "adjust-subject-hours", groupId, subjectId: "subject", plannedHoursHundredths: 10 }, admin.cookie)).status, 404);
+  assert.equal((await (await read(coordinator.cookie)).json()).assignments.length, 2);
+});

@@ -99,4 +99,8 @@ Operaciones de edición en `POST /api/planning` (grupo en borrador o revisión):
 | `adjust-subject-hours` | `groupId`, `subjectId` (materia de catálogo), `plannedHoursHundredths` (150 = 1.5 h). Reducir horas no cancela asignaciones; si queda exceso, el cierre se bloquea. | Administración o coordinación de la carrera |
 | `set-subject-profile` | `groupId`, `subjectId`, `requiredProfileCode` (perfil activo o `null` para quitar la excepción). | Administración |
 
+**Baja e historial (AC26):** administración puede enviar `{"action":"delete-group","groupId":"<id>"}` a `POST /api/planning`. La operación elimina el grupo, inactiva sus materias, cancela las asignaciones activas y registra una auditoría. No borra asignaciones. Una cohorte activa o un vínculo que no se pueda verificar impiden toda la operación.
+
+`GET /api/planning/history/<id>` muestra a administración y a los coordinadores de la carrera el nombre del grupo, su fecha de baja y las asignaciones tal como estaban antes de la baja (docente, clave de materia, horas y estado). Un estado histórico `active` **no** cuenta como carga actual. No hay operación de escritura en esta ruta. Los grupos que exceden el presupuesto de 500 escrituras por baja se rechazan sin cambios.
+
 Con emuladores dedicados y la aplicación local en el puerto 3100 (`./node_modules/.bin/next dev --hostname 127.0.0.1 --port 3100`), ejecutar `node tests/integration/planning-persistence.integration.ts`. La prueba crea datos sintéticos y supone que no hay ciclos activos al inicio. No hay pantalla de planificación en este incremento.
