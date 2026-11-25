@@ -74,9 +74,9 @@ test("T15 persists an authorized plan and gates the audited final transition on 
   assert.equal((await call({ ...cycleInput, code: cycle.code.toLowerCase(), status: "draft" }, admin.cookie)).status, 409);
 
   await Promise.all([
-    db.collection("careers").doc(id).set({ active: true }),
-    db.collection("subjects").doc(id).set({ careerId: id, code: "ISC06", name: "Subject fixture", active: true }),
-    db.collection("classrooms").doc(id).set({ active: true })
+    db.collection("careers").doc(id).set({ id, name: "Career fixture", active: true }),
+    db.collection("subjects").doc(id).set({ id, careerId: id, code: "ISC06", name: "Subject fixture", active: true }),
+    db.collection("classrooms").doc(id).set({ id, name: "Room fixture", active: true })
   ]);
   const draft = { action: "create-group", name: "Group fixture", cycleId: cycle.id, careerId: id,
     quarter: 1, modality: "escolarizado", shift: "matutino", classroomId: id,
@@ -86,7 +86,7 @@ test("T15 persists an authorized plan and gates the audited final transition on 
   assert.equal((await call({ ...draft, cycleId: draftCycle.cycle.id }, coordinator.cookie)).status, 409);
   assert.equal((await call(draft, outsider.cookie)).status, 403);
   const foreign = db.collection("subjects").doc();
-  await foreign.set({ careerId: `other-${id}`, code: "OTHER", name: "Foreign subject", active: true });
+  await foreign.set({ id: foreign.id, careerId: `other-${id}`, code: "OTHER", name: "Foreign subject", active: true });
   assert.equal((await call({ ...draft, subjects: [{ subjectId: foreign.id, plannedHoursHundredths: 150 }] }, coordinator.cookie)).status, 400);
   const create = await call(draft, coordinator.cookie);
   assert.equal(create.status, 201);
@@ -135,7 +135,7 @@ test("T15 persists an authorized plan and gates the audited final transition on 
   const subjectRef = db.collection("groupSubjects").doc(details.subjects[0].id);
   const subjectAudit = db.collection("auditEvents").where("entityId", "==", subjectRef.id);
   const profileCode = "TEST_" + id.replaceAll("-", "").toUpperCase();
-  await db.collection("teacherProfiles").doc(profileCode).set({ active: true });
+  await db.collection("teacherProfiles").doc(profileCode).set({ code: profileCode, name: "Profile fixture", active: true });
   assert.equal((await hours(100, outsider.cookie)).status, 403);
   assert.equal((await profile(profileCode, coordinator.cookie)).status, 403);
   assert.equal((await profile("NOT_IN_CATALOG", admin.cookie)).status, 400);
@@ -258,4 +258,69 @@ test("AC26 deletes only unprotected groups and preserves scoped, read-only assig
       .sort((a,b) => String(a[0]).localeCompare(String(b[0]))));
   assert.equal((await call({ action: "adjust-subject-hours", groupId, subjectId: "subject", plannedHoursHundredths: 10 }, admin.cookie)).status, 404);
   assert.equal((await (await read(coordinator.cookie)).json()).assignments.length, 2);
+});
+
+test("T15 adds and retires subjects only in authorized open groups, preserving cancelled history", async () => {
+  const groupId = randomUUID(), careerId = randomUUID(), subjectId = randomUUID();
+  const [admin, coordinator, outsider] = await Promise.all([actor("admin"), actor("coordinator", careerId), actor("coordinator", randomUUID())]);
+  const ref = db.collection("groups").doc(groupId);
+  await ref.set({ id: groupId, careerId, cycleId: "fixture", name: "Open group", quarter: 2, classroomId: null,
+    modality: "sabatino", shift: "matutino", status: "draft" });
+  const catalog = db.collection("subjects").doc(subjectId);
+  await catalog.set({ id: subjectId, name: "Subject fixture", code: "S24", careerId: "foreign", active: true });
+  const member = db.collection("groupSubjects").doc(groupId + "__" + subjectId);
+  const audit = db.collection("auditEvents").where("entityId", "==", member.id);
+  const add = (cookie: string) => call({ action: "add-group-subject", groupId, subjectId, plannedHoursHundredths: 225 }, cookie);
+  const remove = (cookie: string) => call({ action: "remove-group-subject", groupId, subjectId }, cookie);
+  assert.equal((await add(outsider.cookie)).status, 403);
+  assert.equal((await add(coordinator.cookie)).status, 400);
+  await catalog.update({ careerId });
+  const pair = await Promise.all([add(coordinator.cookie), add(coordinator.cookie)]);
+  assert.deepEqual(pair.map(r => r.status).sort(), [201, 409]);
+  assert.equal((await member.get()).data()?.subjectCode, "S24");
+  assert.equal((await member.get()).data()?.plannedHoursHundredths, 225);
+  assert.equal((await remove(coordinator.cookie)).status, 403);
+  const assignment = db.collection("assignments").doc();
+  await assignment.set({ groupId, groupSubjectId: member.id, status: "active", assignedHoursHundredths: 100 });
+  assert.equal((await remove(admin.cookie)).status, 409);
+  assert.equal((await member.get()).data()?.status, "active");
+  assert.equal((await audit.get()).size, 1);
+  await assignment.update({ status: "cancelled" });
+  assert.equal((await remove(admin.cookie)).status, 200);
+  assert.equal((await member.get()).data()?.status, "inactive");
+  assert.equal((await assignment.get()).data()?.status, "cancelled");
+  assert.equal((await add(coordinator.cookie)).status, 201);
+  assert.equal((await audit.get()).size, 3);
+  await ref.update({ status: "final" });
+  assert.equal((await remove(admin.cookie)).status, 403);
+  assert.equal((await add(admin.cookie)).status, 403);
+  assert.equal((await audit.get()).size, 3);
+});
+
+test("T15 serializes changes to the subject set with capacity and finalization", async () => {
+  const careerId = randomUUID();
+  const [admin, coordinator] = await Promise.all([actor("admin"), actor("coordinator", careerId)]);
+  const subjectIds = [randomUUID(), randomUUID()];
+  const groups = [db.collection("groups").doc(), db.collection("groups").doc()];
+  const batch = db.batch();
+  for (const id of subjectIds) batch.set(db.collection("subjects").doc(id), { id, name: id, code: "X", careerId, active: true });
+  for (const [i, group] of groups.entries()) {
+    batch.set(group, { id: group.id, careerId, name: "Membership fixture", cycleId: "fixture", quarter: 1,
+      modality: "virtual_modular", shift: "matutino", classroomId: null, status: i ? "review" : "draft" });
+    for (let n = 0; n < (i ? 1 : 49); n++) {
+      const ref = db.collection("groupSubjects").doc(group.id + "__seed" + n);
+      batch.set(ref, { id: ref.id, groupId: group.id, subjectId: "seed" + n, subjectCode: "SEED", status: "active", plannedHoursHundredths: 100 });
+      if (i) batch.set(db.collection("assignments").doc(), { groupId: group.id, groupSubjectId: ref.id, status: "active", assignedHoursHundredths: 100 });
+    }
+  }
+  await batch.commit();
+  const add = (groupId: string, subjectId: string) => call({ action: "add-group-subject", groupId, subjectId, plannedHoursHundredths: 100 }, coordinator.cookie);
+  const cap = await Promise.all(subjectIds.map(id => add(groups[0].id, id)));
+  assert.deepEqual(cap.map(r => r.status).sort(), [201, 409]);
+  assert.equal((await db.collection("groupSubjects").where("groupId", "==", groups[0].id).get()).size, 50);
+  const [added, closed] = await Promise.all([add(groups[1].id, subjectIds[0]),
+    call({ action: "transition-group", groupId: groups[1].id, nextStatus: "final" }, admin.cookie)]);
+  const finalized = (await groups[1].get()).get("status") === "final";
+  assert.deepEqual([added.status, closed.status], finalized ? [403, 200] : [201, 409]);
+  assert.equal((await db.collection("groupSubjects").doc(groups[1].id + "__" + subjectIds[0]).get()).exists, !finalized);
 });

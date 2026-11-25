@@ -180,7 +180,7 @@ export function canMutateGroup(
 
 export function canMutateGroupSubject(
   actor: ActorScope,
-  action: "adjust-hours" | "change-profile" | "delete",
+  action: "add" | "adjust-hours" | "change-profile" | "delete",
   target: Readonly<{ careerId: string; groupStatus: GroupStatus }>
 ): AuthzDecision {
   const active = assertActiveActor(actor);
@@ -193,7 +193,7 @@ export function canMutateGroupSubject(
   if (!actor!.careerIds.includes(target.careerId)) {
     return deny("forbidden-scope");
   }
-  return action === "adjust-hours" ? ALLOW : deny("forbidden-role");
+  return action === "add" || action === "adjust-hours" ? ALLOW : deny("forbidden-role");
 }
 
 export function canMutateAssignment(

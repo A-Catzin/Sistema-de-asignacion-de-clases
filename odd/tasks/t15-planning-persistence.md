@@ -13,6 +13,9 @@ Verificación: Vitest, TypeScript, ESLint y pruebas HTTP con emuladores locales.
 
 - S6 — AC26: «Cuando el administrador elimine un grupo sin cohorte activa, querés que sus asignaciones se conserven como historial de solo lectura?» Respuesta: «sI». Impedir la baja con cohorte activa, conservar la asignación y sus horas sin computarla como activa, y permitir consulta por ámbito sin edición.
 
+- S7 — «altas y bajas de materias en grupos existentes»: alta en carrera autorizada; baja lógica solo por administración; en ambos casos grupo abierto. Proteger asignaciones activas, conservar el historial y auditar.
+- S8 — «la pantalla de planificación»: desde el panel local, consultar ciclos y grupos por carrera, preparar un grupo y gestionar materias según rol, estado y ámbito. Conservar el acceso al historial de AC26.
+
 ## Tasks
 
 - P1 · S1–S3 · inline · Implementado y verificado. Riesgo 2 (controles de autorización) y 4 (transacciones); verificación independiente después de los checks propios. Previsión: ~330–420 líneas de implementación, pruebas y documentación. Sin PR/push.
@@ -20,6 +23,9 @@ Verificación: Vitest, TypeScript, ESLint y pruebas HTTP con emuladores locales.
 - P2 · S4–S5 · inline · Implementado y verificado: API de edición y ajustes auditados, pruebas HTTP; riesgos 2 y 4. Misma unidad de edición y superficie transaccional; sin publicación.
 
 - P3 · S6 · inline · Implementado y verificado: baja física con historial y auditoría atómicos. Riesgos 1, 2 y 4; verificación independiente.
+
+- P4 · S7 · inline · Implementado y verificado; mutaciones transaccionales y pruebas de permisos (riesgos 2 y 4).
+- P5 · S8 · inline · Dependiente de P4: conectar la interfaz a los comandos verificados, probar el flujo en navegador y actualizar el tablero. Entrega single-pr local; sin publicar.
 
 ## Log
 
@@ -38,3 +44,7 @@ Verificación: Vitest, TypeScript, ESLint y pruebas HTTP con emuladores locales.
 
 - L3 — «sI». Aprueba conservar las asignaciones como historial de solo lectura al borrar el grupo.
 - P3: RED HTTP 400 en lugar de 403 antes de implementar la baja. GREEN: 39 pruebas unitarias, 3 de integración HTTP, tipos, lint y build. Verificación independiente: vínculo de cohorte inválido, grupo grande y asignación inválida rechazados sin cambios; segundo intento concurrente sin segunda auditoría; métodos de escritura al historial devuelven 405.
+- Entrega P3: `3b984d8`; evaluación nativa alta (baja física). Revisión adicional autorizada y cerrada sin hallazgos (riesgo, resiliencia y fiabilidad). Sin correcciones ni publicación.
+
+- L4 — «Bien continua para ya tenerlo cerrado». Cierre de T15; no incluye asignaciones de T16 ni despliegue.
+- P4: RED HTTP 400 para el comando antes de su implementación. GREEN: alta y reactivación por ámbito, baja lógica solo por administración, denegaciones sin cambios y carreras con finalización/límite de 50 verificadas en emuladores.

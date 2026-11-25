@@ -41,7 +41,9 @@ const hoursInput = subjectTarget.extend({ action: z.literal("adjust-subject-hour
 const profileInput = subjectTarget.extend({ action: z.literal("set-subject-profile"),
   requiredProfileCode: z.string().max(120).refine(isValidProfileCode).transform(normalizeProfileCode).nullable() }).strict();
 const deleteGroupInput = z.object({ action: z.literal("delete-group"), groupId: documentId }).strict();
-const command = z.discriminatedUnion("action", [cycleInput, groupInput, transitionInput, updateGroupInput, hoursInput, profileInput, deleteGroupInput]);
+const addInput = hoursInput.extend({ action: z.literal("add-group-subject") });
+const removeInput = subjectTarget.extend({ action: z.literal("remove-group-subject") }).strict();
+const command = z.discriminatedUnion("action", [cycleInput, groupInput, transitionInput, updateGroupInput, hoursInput, profileInput, deleteGroupInput, addInput, removeInput]);
 const groupRecord = groupInput.omit({ action: true, subjects: true }).extend({ id: documentId, status: statuses });
 
 const transitions: Record<GroupStatus, readonly GroupStatus[]> = {
@@ -92,6 +94,12 @@ async function createCycle(actor: NonNullable<ActorScope>, input: z.infer<typeof
   });
 }
 
+function catalogMember(groupId: string, careerId: string, subject: { subjectId: string; plannedHoursHundredths: number },
+  catalog: Record<string, unknown> | undefined) {
+  if (catalog?.active !== true || catalog.careerId !== careerId || typeof catalog.code !== "string") return null;
+  return { ...subject, id: `${groupId}__${subject.subjectId}`, groupId, subjectCode: catalog.code, status: "active" };
+}
+
 async function createGroup(actor: NonNullable<ActorScope>, input: z.infer<typeof groupInput>, correlationId: string) {
   if (!canMutateGroup(actor, "create", { careerId: input.careerId }).ok) return forbidden();
   if (!validateModalityShift(input.modality, input.shift)) {
@@ -119,12 +127,9 @@ async function createGroup(actor: NonNullable<ActorScope>, input: z.infer<typeof
     }
     const groupSubjects = [];
     for (const [index, subject] of subjects.entries()) {
-      const entry = catalog[index].data();
-      if (entry?.active !== true || entry.careerId !== careerId || typeof entry.code !== "string") {
-        return failure(400, "invalid-group-subject", "Elige materias activas de la carrera del grupo.");
-      }
-      groupSubjects.push({ ...subject, id: `${ref.id}__${subject.subjectId}`, groupId: ref.id,
-        subjectCode: entry.code, status: "active" });
+      const member = catalogMember(ref.id, careerId, subject, catalog[index].data());
+      if (!member) return failure(400, "invalid-group-subject", "Elige materias activas de la carrera del grupo.");
+      groupSubjects.push(member);
     }
     tx.create(ref, group);
     for (const subject of groupSubjects) tx.create(db.collection("groupSubjects").doc(subject.id), subject);
@@ -190,6 +195,51 @@ async function editGroupSubject(actor: NonNullable<ActorScope>, input: z.infer<t
     tx.update(subjectRef, { ...changes });
     audit(tx, actor, "group_subject.upsert", "group_subject", subjectRef.id, subject, updated, correlationId);
     return success(200, { subject: updated });
+  });
+}
+
+async function changeMembership(actor: NonNullable<ActorScope>, input: z.infer<typeof addInput> | z.infer<typeof removeInput>,
+  correlationId: string) {
+  const db = getAdminFirestore();
+  const group = db.collection("groups").doc(input.groupId);
+  const ref = db.collection("groupSubjects").doc(`${group.id}__${input.subjectId}`);
+  return db.runTransaction(async tx => {
+    const raw = (await tx.get(group)).data();
+    const parsed = groupRecord.safeParse(raw);
+    if (!parsed.success) return missingGroup();
+    const { careerId, status } = parsed.data;
+    const add = input.action === "add-group-subject";
+    if (!canMutateGroupSubject(actor, add ? "add" : "delete", { careerId, groupStatus: status }).ok) return forbidden();
+    const previous = (await tx.get(ref)).data();
+    if (previous && (previous.groupId !== group.id || previous.subjectId !== input.subjectId)) {
+      return failure(409, "member-key-conflict", "No se pudo verificar la materia del grupo.");
+    }
+    let updated;
+    if (add) {
+      if (previous?.status === "active") return failure(409, "duplicate-subject", "La materia ya está en este grupo.");
+      const catalog = await tx.get(db.collection("subjects").doc(input.subjectId));
+      const member = catalogMember(group.id, careerId, { subjectId: input.subjectId, plannedHoursHundredths: input.plannedHoursHundredths }, catalog.data());
+      if (!member) return failure(400, "invalid-group-subject", "Elige una materia activa de esta carrera.");
+      const existing = await tx.get(db.collection("groupSubjects").where("groupId", "==", group.id).where("status", "==", "active").limit(50));
+      if (existing.size >= 50) return failure(409, "group-subject-limit", "El grupo ya tiene 50 materias activas.");
+      if (raw?.cohortGroupId) {
+        const history = await tx.get(db.collection("cohortSubjectHistory").where("cohortGroupId", "==", raw.cohortGroupId)
+          .where("subjectId", "==", input.subjectId).limit(1));
+        if (!history.empty) return failure(409, "subject-already-taken", "La cohorte ya cursó esta materia.");
+      }
+      updated = member;
+      tx.set(ref, member);
+    } else {
+      if (previous?.status !== "active") return failure(404, "group-subject-not-found", "La materia no está activa en el grupo.");
+      const assignments = await tx.get(db.collection("assignments").where("groupSubjectId", "==", ref.id).where("status", "==", "active").limit(1));
+      if (!assignments.empty) return failure(409, "subject-has-assignments", "Cancela las asignaciones activas antes de retirar la materia.");
+      updated = { ...previous, status: "inactive" };
+      tx.update(ref, { status: "inactive" });
+    }
+    // Serialize changes to the membership set with other adds and finalization.
+    tx.update(group, { membershipRevision: correlationId });
+    audit(tx, actor, add ? "group_subject.upsert" : "group_subject.delete", "group_subject", ref.id, previous ?? null, updated, correlationId);
+    return success(add ? 201 : 200, { subject: updated });
   });
 }
 
@@ -322,6 +372,7 @@ export async function executePlanningCommand(actor: NonNullable<ActorScope>, bod
   if (!parsed.success) return failure(400, "invalid-planning-input", "Revisa los datos de planificación.");
   if (parsed.data.action === "create-cycle") return createCycle(actor, parsed.data, correlationId);
   if (parsed.data.action === "create-group") return createGroup(actor, parsed.data, correlationId);
+  if (parsed.data.action === "add-group-subject" || parsed.data.action === "remove-group-subject") return changeMembership(actor, parsed.data, correlationId);
   if (parsed.data.action === "delete-group") return deleteGroup(actor, parsed.data.groupId, correlationId);
   if (parsed.data.action === "update-group") return updateGroup(actor, parsed.data, correlationId);
   if (parsed.data.action === "transition-group") return transitionGroup(actor, parsed.data, correlationId);
