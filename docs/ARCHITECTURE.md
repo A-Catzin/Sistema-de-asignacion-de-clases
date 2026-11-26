@@ -236,3 +236,7 @@ Separación de entornos, logs sin datos sensibles, alertas de fallos/costos y re
 - [Acciones de asignación](../Migracion/referencia/codigo/app/(dashboard)/actions/asignaciones.ts), [guardas de grupo](../Migracion/referencia/codigo/app/(dashboard)/actions/group-guards.ts), [validación pura](../Migracion/referencia/codigo/lib/validations/assignments.ts).
 - [Integridad y atomicidad SQL](../Migracion/referencia/base-de-datos/migrations/202607211400_integrity_and_atomicity_hardening.sql), [seguridad SQL](../Migracion/referencia/base-de-datos/migrations/202607211300_security_and_consistency_hardening.sql).
 - Documentación Firebase consultada el 2026-11-11; verificar límites/precios/versiones al implementar. No se usaron credenciales, base activa ni mediciones de carga.
+
+### T16: ocupación en la aplicación
+
+La transacción de `POST /api/assignments` lee y actualiza una guarda de revisión por cada grupo, docente y aula afectados (anteriores y nuevos). Las asignaciones activas son la fuente de ocupación y carga, no una segunda copia en las guardas. Así, una baja de grupo que cancela sus asignaciones también libera los recursos. El cambio de asignación y la auditoría se confirman juntos. Las consultas se limitan a los recursos afectados, no al ciclo. La medición de cuatro lecturas del prototipo T05 **no** corresponde a esta implementación: el costo depende de las asignaciones activas por recurso y debe medirse en T17/T26.

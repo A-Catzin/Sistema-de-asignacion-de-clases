@@ -7,8 +7,8 @@
 | Versión documental | 1.3.0 |
 | Total de tareas | 30 |
 | Completed | 16 |
-| In Progress | 0 |
-| Not Started | 14 |
+| In Progress | 1 |
+| Not Started | 13 |
 | Avance por conteo del plan completo | 16/30 = 53,3% |
 | Implementación de aplicación destino | Fases 0–3 verificadas localmente, incluida la planificación de ciclos, grupos y materias en `/grupos` |
 
@@ -68,7 +68,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 
 | ID | Tarea | Prioridad | Estado | Notas / Entregable |
 |---|---|---|---|---|
-| T16 | Implementar alta, edición y cancelación de asignaciones | Alta | Not Started | Dep. T15. Perfiles compatibles, carga, aula efectiva, estados, unicidad activa y opción de fecha especial para casos particulares de módulo; cancelación conserva historia |
+| T16 | Implementar alta, edición y cancelación de asignaciones | Alta | In Progress | Dep. T15. Perfiles compatibles, carga, aula efectiva, estados, unicidad activa y opción de fecha especial para casos particulares de módulo; cancelación conserva historia |
 | T17 | Probar y endurecer exclusión concurrente | Alta | Not Started | Dep. T16. Dos solicitudes incompatibles: solo una confirma; casos docente/grupo/aula, edición/cancelación, bloques solapados y módulos; verificar persistencia y auditoría |
 | T18 | Migrar cohortes e historial | Alta | Not Started | Dep. T15. Alcance/carrera/cuatrimestre, historia manual y materias cursadas; evitar incompatibilidad con materias activas |
 | T19 | Implementar activación y avance idempotente | Alta | Not Started | Dep. T17–T18. Repetir activación sin duplicados; recuperación de fallo parcial y límites de transacción documentados |
@@ -112,7 +112,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 
 T22 puede adelantarse con responsables de captura y no requiere esperar toda la UI; no implica acceso al origen. T25 debe crecer con cada módulo, no empezar al final; el estado global seguirá pendiente hasta configurar el entorno. T27 puede prepararse antes de UAT, pero no habilita el corte por sí sola.
 
-**Siguiente acción recomendada:** iniciar **T16**: alta, edición y cancelación de asignaciones de docentes y bloques a materias del grupo.
+**Siguiente acción recomendada:** continuar [**T16**](../odd/tasks/t16-asignaciones.md): alta, edición y cancelación de asignaciones de docentes y bloques a materias del grupo.
 
 ## Criterio de actualización
 

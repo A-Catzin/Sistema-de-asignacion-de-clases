@@ -330,3 +330,284 @@ test("T15 serializes changes to the subject set with capacity and finalization",
   assert.deepEqual([added.status, closed.status], finalized ? [403, 200] : [201, 409]);
   assert.equal((await db.collection("groupSubjects").doc(groups[1].id + "__" + subjectIds[0]).get()).exists, !finalized);
 });
+
+
+test("T16 assigns, edits and cancels with server validation and atomic audit", async () => {
+  const id = randomUUID(), other = randomUUID(), secondBlock = randomUUID();
+  const [admin, coord, foreign] = await Promise.all([actor("admin"), actor("coordinator", id), actor("coordinator", other)]);
+  const fixture = db.batch();
+  const put = (collection: string, key: string, data: object) => fixture.set(db.collection(collection).doc(key), data);
+  const template = { active: true, modality: "sabatino", shift: "matutino" };
+  const slot = { ...template, templateId: id, dayOfWeek: 6, startMinute: 540, endMinute: 600, module: 1, isCustom: false };
+  put("groups", id, { id, careerId: id, cycleId: id, status: "draft", name: "Grupo T16", quarter: 1, ...template, classroomId: id });
+  put("careers", id, { id, active: true, name: id }); put("subjects", id, { id, careerId: id, active: true, code: "S1", name: id });
+  put("groupSubjects", id+"__"+id, { groupId: id, subjectId: id, status: "active", requiredProfileCode: "MATCH" });
+  put("academicCycles", id, { id, name: "Ciclo T16", code: id, status: "draft", active: false, module1Dates: ["2027-01-09"], module2Dates: ["2027-01-23"] });
+  put("classrooms", id, { id, active:true, name: id }); put("scheduleTemplates", id, template);
+  put("scheduleBlocks", id, slot); put("scheduleBlocks", secondBlock, { ...slot, module: 2 });
+  for (const tid of [id,other]) {
+    put("teachers", tid, { id: tid, active:true, name: tid, maxHoursHundredths: 200 });
+    put("coordinatorTeachers", coord.uid+"__"+tid, { coordinatorId: coord.uid, teacherId: tid });
+  }
+  put("teacherAvailableProfiles", id+"__MATCH", { teacherId: id, profileCode: "MATCH" });
+  await fixture.commit();
+  const draft = { action: "create", groupId: id, subjectId: id, teacherId:id, scheduleBlockId:id, assignedHoursHundredths:200 };
+  const post = (data: object, cookie: string) => fetch(base+"/api/assignments", { method:"POST", headers:{
+    Cookie:cookie, Origin:base, "X-Requested-With":"XMLHttpRequest", "Content-Type":"application/json" }, body:JSON.stringify(data) });
+  assert.equal((await post(draft, foreign.cookie)).status,403);
+  assert.equal((await post({...draft, teacherId:other}, coord.cookie)).status,409);
+  const contenders = await Promise.all([post(draft, coord.cookie), post(draft, admin.cookie)]);
+  assert.deepEqual(contenders.map(r=>r.status).sort(), [201,409]);
+  const { assignment } = await contenders.find(r=>r.status===201)!.json();
+  assert.equal(assignment.classroomId,id);
+  assert.deepEqual(assignment.moduleDates,["2027-01-09"]);
+  const ref = db.collection("assignments").doc(assignment.id);
+  const audits = db.collection("auditEvents").where("entityId","==",ref.id);
+  const before=(await ref.get()).data();
+  const update={...draft,action:"update",assignmentId:ref.id};
+  const secondGroup = randomUUID(), otherRoom = randomUUID(), overlap = randomUUID();
+  const group = db.collection("groups").doc(secondGroup);
+  await Promise.all([
+    group.set({ ...((await db.collection("groups").doc(id).get()).data()), id: secondGroup, cycleId: other }),
+    db.collection("academicCycles").doc(other).set({ id:other, name:"Segundo ciclo", code:other, status:"draft", active:false }),
+    db.collection("groupSubjects").doc(secondGroup+"__"+id).set({groupId:secondGroup, subjectId:id, status:"active"}),
+    db.collection("classrooms").doc(otherRoom).set({id:otherRoom, name:"Alterna", active:true}),
+    db.collection("scheduleBlocks").doc(overlap).set({...slot,startMinute:570,endMinute:630})
+  ]);
+  const proposal={...draft,groupId:secondGroup,scheduleBlockId:overlap,assignedHoursHundredths:1};
+  // Different block IDs and cycles: isolate each of the three occupied resources.
+  assert.match((await (await post({...proposal,classroomId:otherRoom},admin.cookie)).json()).error,/cruce/);
+  assert.match((await (await post({...proposal,teacherId:other},admin.cookie)).json()).error,/cruce/);
+  await db.collection("teacherAvailableProfiles").doc(other+"__MATCH").set({ teacherId:other, profileCode:"MATCH" });
+  assert.match((await (await post({...proposal,groupId:id,classroomId:otherRoom,teacherId:other},admin.cookie)).json()).error,/cruce/);
+  const distinctModule=await post({...proposal,scheduleBlockId:secondBlock,teacherId:other},admin.cookie);
+  assert.equal(distinctModule.status,201);
+  const distinctId=(await distinctModule.json()).assignment.id;
+  assert.equal((await post({action:"cancel",groupId:secondGroup,assignmentId:distinctId},admin.cookie)).status,200);
+  const unlinked=await actor("coordinator",id);
+  assert.equal((await post({action:"cancel",groupId:id,assignmentId:ref.id},unlinked.cookie)).status,403);
+  assert.equal((await post({...update,assignedHoursHundredths:0},admin.cookie)).status,400);
+
+  assert.equal((await post({...update,assignedHoursHundredths:201},coord.cookie)).status,409);
+  assert.deepEqual((await ref.get()).data(),before); assert.equal((await audits.get()).size,1);
+  await db.collection("teacherAvailableProfiles").doc(other+"__MATCH").set({ teacherId:other, profileCode:"MATCH" });
+  assert.equal((await post({...update,teacherId:other,scheduleBlockId:secondBlock,specialDates:["2027-01-30"]},coord.cookie)).status,200);
+  assert.deepEqual((await ref.get()).get("moduleDates"),["2027-01-30"]);
+  assert.equal((await ref.get()).get("teacherId"),other);
+  const cancel = { action:"cancel", groupId:id, assignmentId:ref.id };
+  await db.collection("groups").doc(id).update({status:"final"});
+  assert.equal((await post(cancel,admin.cookie)).status,403);
+  await db.collection("groups").doc(id).update({status:"review"});
+  assert.equal((await post(cancel,coord.cookie)).status,200);
+  assert.equal((await ref.get()).get("status"),"cancelled");
+  assert.equal((await post(cancel,admin.cookie)).status,409);
+  assert.equal((await audits.get()).size,3);
+  assert.equal((await post({...draft,teacherId:other,scheduleBlockId:secondBlock},coord.cookie)).status,201);
+});
+
+
+test("T16 protects previous teacher scope and serializes contested resources", async () => {
+  const id = randomUUID(),
+    tid = randomUUID(),
+    tid2 = randomUUID();
+  const admin = await actor("admin"),
+    coord = await actor("coordinator", id),
+    outsider = await actor("coordinator", randomUUID());
+  const batch = db.batch();
+  const put = (c: string, k: string, v: object) => batch.set(db.collection(c).doc(k), v);
+  const template = { active: true, modality: "escolarizado", shift: "matutino" };
+  put("careers", id, { id, name: "Carrera de prueba", code: id, active: true });
+  put("subjects", id, { id, name: "Materia de prueba", careerId: id, active: true, code: "VERIFY" });
+  put("academicCycles", id, { id, module1Dates: [], module2Dates: [] });
+  put("scheduleTemplates", id, { id, ...template });
+  for (const t of [tid, tid2]) put("teachers", t, { id: t, active: true, name: "Synthetic", maxHoursHundredths: 200 });
+  put("coordinatorTeachers", `${coord.uid}__${tid2}`, { coordinatorId: coord.uid, teacherId: tid2 });
+  const groups = [randomUUID(), randomUUID(), randomUUID()];
+  const blocks = [randomUUID(), randomUUID(), randomUUID()];
+  for (let i = 0; i < 3; i++) {
+    put("groups", groups[i], {
+      id: groups[i],
+      careerId: id,
+      cycleId: id,
+      status: "draft",
+      classroomId: null,
+      ...template,
+    });
+    put("groupSubjects", groups[i] + "__" + id, {
+      groupId: groups[i],
+      subjectId: id,
+      status: "active",
+      requiredProfileCode: null,
+    });
+    put("scheduleBlocks", blocks[i], {
+      ...template,
+      templateId: id,
+      dayOfWeek: 1,
+      startMinute: 540 + i * 60,
+      endMinute: 600 + i * 60,
+      module: 0,
+      isCustom: false,
+    });
+  }
+  await batch.commit();
+  const post = (d: object, cookie = admin.cookie) =>
+    fetch(base + "/api/assignments", {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: base,
+        "X-Requested-With": "XMLHttpRequest",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(d),
+    });
+  const draft = (g = groups[0], b = blocks[0], t = tid, h = 100) => ({
+    action: "create",
+    groupId: g,
+    subjectId: id,
+    teacherId: t,
+    scheduleBlockId: b,
+    assignedHoursHundredths: h,
+  });
+  const first = await post(draft());
+  assert.equal(first.status, 201);
+  const a = (await first.json()).assignment;
+  const ref = db.collection("assignments").doc(a.id),
+    aq = db.collection("auditEvents").where("entityId", "==", a.id);
+  const before = (await ref.get()).data(),
+    auditBefore = (await aq.get()).docs.map((d) => d.data());
+  for (const c of [coord, outsider]) {
+    const result = await post({ ...draft(groups[0], blocks[1], tid2), action: "update", assignmentId: a.id }, c.cookie);
+    assert.equal(result.status, 403);
+    assert.deepEqual((await ref.get()).data(), before);
+    assert.deepEqual(
+      (await aq.get()).docs.map((d) => d.data()),
+      auditBefore,
+    );
+  }
+  const mismatch = await post({ ...draft(groups[1]), action: "update", assignmentId: a.id });
+  assert.equal(mismatch.status, 404);
+  assert.deepEqual((await ref.get()).data(), before);
+  assert.deepEqual(
+    (await aq.get()).docs.map((d) => d.data()),
+    auditBefore,
+  );
+  // Distinct non-overlapping rows compete for the remaining 100 hundredths of teacher load.
+  const contenders = await Promise.all([
+    post(draft(groups[1], blocks[1], tid, 100)),
+    post(draft(groups[2], blocks[2], tid, 100)),
+  ]);
+  assert.deepEqual(contenders.map((r) => r.status).sort(), [201, 409]);
+  const rows = (await db.collection("assignments").where("teacherId", "==", tid).where("status", "==", "active").get())
+    .docs;
+  assert.equal(
+    rows.reduce((n, d) => n + d.get("assignedHoursHundredths"), 0),
+    200,
+  );
+  assert.equal(rows.length, 2);
+  const cancel = await post({ action: "cancel", groupId: a.groupId, assignmentId: a.id });
+  assert.equal(cancel.status, 200);
+  await db.collection("groups").doc(a.groupId).delete();
+  const orphan = await post({ ...draft(), action: "update", assignmentId: a.id });
+  assert.equal(orphan.status, 404);
+  assert.equal((await ref.get()).get("status"), "cancelled");
+  assert.equal((await aq.get()).size, 2);
+  // Two independent group IDs and blocks with the same effective room overlap.
+  const room = randomUUID(),
+    g4 = randomUUID(),
+    g5 = randomUUID(),
+    b4 = randomUUID(),
+    b5 = randomUUID();
+  const more = db.batch();
+  more.set(db.collection("classrooms").doc(room), { id: room, active: true });
+  for (const [g, b, start] of [
+    [g4, b4, 600],
+    [g5, b5, 630],
+  ] as const) {
+    more.set(db.collection("groups").doc(g), {
+      id: g,
+      careerId: id,
+      cycleId: id,
+      status: "draft",
+      classroomId: room,
+      ...template,
+    });
+    more.set(db.collection("groupSubjects").doc(g + "__" + id), {
+      groupId: g,
+      subjectId: id,
+      status: "active",
+      requiredProfileCode: null,
+    });
+    more.set(db.collection("scheduleBlocks").doc(b), {
+      ...template,
+      templateId: id,
+      dayOfWeek: 2,
+      startMinute: start,
+      endMinute: start + 60,
+      module: 0,
+      isCustom: false,
+    });
+  }
+  await more.commit();
+  const race = await Promise.all([post(draft(g4, b4, tid2, 1)), post(draft(g5, b5, tid, 1))]);
+  assert.deepEqual(race.map((r) => r.status).sort(), [201, 409]);
+  const occupied = await db
+    .collection("assignments")
+    .where("classroomId", "==", room)
+    .where("status", "==", "active")
+    .get();
+  assert.equal(occupied.size, 1);
+
+  const sourceGroup = randomUUID(),
+    targetGroup = randomUUID(),
+    oldTeacher = randomUUID(),
+    newTeacher = randomUUID(),
+    raceBlock = randomUUID();
+  const f = db.batch();
+  for (const t of [oldTeacher, newTeacher])
+    f.set(db.collection("teachers").doc(t), { id: t, active: true, name: "Synthetic race", maxHoursHundredths: 500 });
+  for (const g of [sourceGroup, targetGroup]) {
+    f.set(db.collection("groups").doc(g), {
+      id: g,
+      careerId: id,
+      cycleId: id,
+      status: "draft",
+      classroomId: null,
+      ...template,
+    });
+    f.set(db.collection("groupSubjects").doc(g + "__" + id), {
+      groupId: g,
+      subjectId: id,
+      status: "active",
+      requiredProfileCode: null,
+    });
+  }
+  f.set(db.collection("scheduleBlocks").doc(raceBlock), {
+    ...template,
+    templateId: id,
+    dayOfWeek: 3,
+    startMinute: 540,
+    endMinute: 600,
+    module: 0,
+    isCustom: false,
+  });
+  await f.commit();
+  const initial = await post(draft(sourceGroup, raceBlock, oldTeacher));
+  assert.equal(initial.status, 201);
+  const aid = (await initial.json()).assignment.id;
+  const [edited, created] = await Promise.all([
+    post({ ...draft(sourceGroup, raceBlock, newTeacher), action: "update", assignmentId: aid }),
+    post(draft(targetGroup, raceBlock, oldTeacher)),
+  ]);
+  assert.equal(edited.status, 200);
+  assert.ok([201, 409].includes(created.status));
+  const oldRows = await db
+    .collection("assignments")
+    .where("teacherId", "==", oldTeacher)
+    .where("status", "==", "active")
+    .get();
+  assert.equal(oldRows.size, created.status === 201 ? 1 : 0);
+  assert.equal((await db.collection("assignments").doc(aid).get()).get("teacherId"), newTeacher);
+  assert.equal((await db.collection("auditEvents").where("entityId", "==", aid).get()).size, 2);
+  if (created.status === 409) assert.equal((await post(draft(targetGroup, raceBlock, oldTeacher))).status, 201);
+});
