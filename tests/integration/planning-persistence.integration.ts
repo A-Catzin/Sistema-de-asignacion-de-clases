@@ -382,7 +382,14 @@ test("T16 assigns, edits and cancels with server validation and atomic audit", a
   assert.match((await (await post({...proposal,groupId:id,classroomId:otherRoom,teacherId:other},admin.cookie)).json()).error,/cruce/);
   const distinctModule=await post({...proposal,scheduleBlockId:secondBlock,teacherId:other},admin.cookie);
   assert.equal(distinctModule.status,201);
-  const distinctId=(await distinctModule.json()).assignment.id;
+  const distinctResult = await distinctModule.json();
+  assert.equal(distinctResult.warning, undefined);
+  const distinctId = distinctResult.assignment.id;
+  const datesOverride = { ...proposal, scheduleBlockId: secondBlock, teacherId: other, specialDates: ["2027-01-09"] };
+  const warned = await post({ ...datesOverride, action: "update", assignmentId: distinctId }, admin.cookie);
+  assert.equal(warned.status, 200);
+  assert.match((await warned.json()).warning, /cruce.*módulos/i);
+  assert.deepEqual((await db.collection("assignments").doc(distinctId).get()).get("moduleDates"), ["2027-01-09"]);
   assert.equal((await post({action:"cancel",groupId:secondGroup,assignmentId:distinctId},admin.cookie)).status,200);
   const unlinked=await actor("coordinator",id);
   assert.equal((await post({action:"cancel",groupId:id,assignmentId:ref.id},unlinked.cookie)).status,403);

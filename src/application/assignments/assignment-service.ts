@@ -197,6 +197,7 @@ export async function mutateAssignment(actor: Actor, raw: unknown) {
     }
     const locks = [...guards].sort().map((key) => db.collection("consistencyGuards").doc(key));
     await tx.getAll(...locks);
+    let overlappingModuleDates = false;
     if (input.action !== "cancel") {
       const active = db.collection("assignments").where("status", "==", "active");
       const snapshots = await Promise.all([
@@ -206,6 +207,7 @@ export async function mutateAssignment(actor: Actor, raw: unknown) {
       ]);
       let total = next.assignedHoursHundredths;
       const candidateSlot = slot.parse(next);
+      const candidateDates = new Set<string>(next.moduleDates);
       const peers = new Map(snapshots.flatMap((s) => s.docs).map((d) => [d.id, d.data()]));
       for (const [key, row] of peers) {
         if (key === ref.id) continue;
@@ -216,6 +218,16 @@ export async function mutateAssignment(actor: Actor, raw: unknown) {
           return fail(409, "Hay una asignación activa que no se pudo validar.");
         if (blocksConflictInTemplate(other.data, candidateSlot))
           return fail(409, "Hay un cruce de docente, grupo o aula en ese horario.");
+        if (
+          candidateSlot.module > 0 &&
+          other.data.module > 0 &&
+          candidateSlot.module !== other.data.module &&
+          blocksConflictInTemplate({ ...other.data, module: candidateSlot.module }, candidateSlot) &&
+          Array.isArray(row.moduleDates) &&
+          row.moduleDates.some((date) => candidateDates.has(date))
+        ) {
+          overlappingModuleDates = true;
+        }
         if (row.teacherId === next.teacherId) total += row.assignedHoursHundredths;
       }
       if (total > maxHours) return fail(409, "Las horas superan el máximo del docente.");
@@ -242,7 +254,16 @@ export async function mutateAssignment(actor: Actor, raw: unknown) {
         after: next,
       }),
     );
-    return { status: input.action === "create" ? 201 : 200, body: { ok: true as const, assignment: next } };
+    return {
+      status: input.action === "create" ? 201 : 200,
+      body: {
+        ok: true as const,
+        assignment: next,
+        ...(overlappingModuleDates && {
+          warning: "Asignación guardada. Hay un cruce de horario entre módulos en una fecha común.",
+        }),
+      },
+    };
   });
 }
 

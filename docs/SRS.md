@@ -171,7 +171,7 @@ Los identificadores RF son propios de este SRS; F y AC conservan los identificad
 |---|---|---|
 | RN-01 | 09:00–10:00 y 09:30–10:30 se solapan; 09:00–10:00 y 10:00–11:00 no. Igual horario en días diferentes tampoco constituye cruce. | AC11–AC14 |
 | RN-02 | Módulos positivos distintos `1`/`2` permiten coexistencia horaria; mismo módulo o ausencia de módulo mantienen la comprobación para docente, grupo y aula. | AC15 |
-| RN-03 | Ausencia de módulo se representa con `0`; sabatino/`virtual_modular` utilizan `1` o `2` y demás modalidades `0`. Los módulos 1 y 2 usan fechas específicas predeterminadas comunes al ciclo escolar, con opción de capturar una fecha especial para casos particulares sin alterar la semántica base de cruces de RN-02. | AC10; PD-06 confirmado por el usuario |
+| RN-03 | Ausencia de módulo se representa con `0`; sabatino/`virtual_modular` utilizan `1` o `2` y demás modalidades `0`. Los módulos 1 y 2 usan fechas específicas predeterminadas comunes al ciclo escolar, con opción de capturar una fecha especial para casos particulares sin alterar la semántica base de cruces de RN-02. Si dos módulos distintos comparten una fecha efectiva y un bloque se solapa para el mismo docente, grupo o aula, guardar con un aviso de cruce. | AC10; PD-06 confirmado por el usuario |
 | RN-04 | Ni carga ni conflictos del validador de referencia se particionan por ciclo. Limitar la exclusión a un ciclo sería un cambio de negocio, no una optimización transparente. | AC18; nota posterior a AC22 |
 | RN-05 | Inactividad de catálogos no elimina referencias históricas; cancelar asignaciones tampoco elimina historial. | AC09, AC20 |
 | RN-06 | La excepción de reducir horas planeadas no elimina la validación de completitud al finalizar grupos. | AC22, AC25 |
