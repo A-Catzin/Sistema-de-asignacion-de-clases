@@ -26,3 +26,5 @@ Verificación: Vitest, HTTP y Chromium con emuladores, tipos, lint y compilació
 - L4 — Aviso R3-001: RED sin mensaje, GREEN 2/2 HTTP T16, 39/39 unitarias, tipos y lint. Falta mostrar el aviso en el formulario (A2).
 
 - L5 — A2: Chromium RED en la base sin sección de asignaciones; GREEN con alta, aviso visible sin bloqueo, edición, cancelación e historial en escritorio y móvil. Se revisó la captura del mensaje. Tipos/lint correctos; 39/39 unitarias; build de producción correcto con Webpack. La revisión adicional de A1 no se cerró: la recuperación creó un sucesor sin continuación válida. No se publicó. T17 conserva la verificación ampliada de concurrencia.
+
+- L6 — A2: commit local `5ca98b0`. Evaluación nativa de la interfaz: riesgo medio, `under_budget`, sin revisión adicional exigida para este commit.
