@@ -7,8 +7,8 @@
 | Versión documental | 1.3.0 |
 | Total de tareas | 30 |
 | Completed | 18 |
-| In Progress | 0 |
-| Not Started | 12 |
+| In Progress | 1 |
+| Not Started | 11 |
 | Avance por conteo del plan completo | 18/30 = 60% |
 | Implementación de aplicación destino | Fases 0–3 verificadas localmente, y MVP D3 verificado en local (T16–T17); visto bueno pendiente |
 
@@ -70,7 +70,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 |---|---|---|---|---|
 | T16 | Implementar alta, edición y cancelación de asignaciones | Alta | Completed | Dep. T15. API transaccional con auditoría y controles de carga, aula efectiva, estado, perfil y ámbito (`ce2cf9c`). El cruce por fecha compartida entre módulos avisa sin bloquear (`ae1e487`, AC15). Formulario e historial en `/grupos`, verificados con Chromium en escritorio y móvil, 2/2 HTTP T16, 39/39 unitarias, tipos, lint y build. La revisión adicional del backend no emitió aprobación; ver [bitácora](../odd/tasks/t16-asignaciones.md). |
 | T17 | Probar y endurecer exclusión concurrente | Alta | Completed | Dep. T16. [Verificación local](../odd/tasks/t17-concurrencia.md) de docente, grupo, aula, unicidad, carga, edición y cancelación simultáneas y aviso entre módulos; 6 solicitudes a una misma aula dejan una activa con un evento y 20 disjuntas se guardan con sus 20 eventos. 13/13 pruebas T16–T17 y 39/39 unitarias, tipos y lint. Sin cambios de lógica ni validación de capacidad o costo de producción. |
-| T18 | Migrar cohortes e historial | Alta | Not Started | Dep. T15. Alcance/carrera/cuatrimestre, historia manual y materias cursadas; evitar incompatibilidad con materias activas |
+| T18 | Migrar cohortes e historial | Alta | In Progress | Dep. T15. Alcance/carrera/cuatrimestre, historia manual y materias cursadas; evitar incompatibilidad con materias activas |
 | T19 | Implementar activación y avance idempotente | Alta | Not Started | Dep. T17–T18. Repetir activación sin duplicados; recuperación de fallo parcial y límites de transacción documentados |
 
 **Salida:** paridad de las reglas enumeradas en [PRD §5](PRD.md#5-core-features--alcance-completo-y-ampliaciones-no-comprometidas) con evidencia de servidor/persistencia, no solo validación de formulario.

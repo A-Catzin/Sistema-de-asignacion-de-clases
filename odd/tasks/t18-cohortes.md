@@ -1,0 +1,21 @@
+# T18 — Cohortes e historial de materias
+Rama: feat/t18-cohortes · Base: 09fbf80 · Entrega local por unidades relacionadas; sin publicar.
+Verificación: HTTP con emuladores, Vitest, tipos, lint y navegador para la interfaz.
+
+## Specs
+
+- S1 — «Alcance/carrera/cuatrimestre, historia manual y materias cursadas; evitar incompatibilidad con materias activas» (T18). Administrador y coordinador pueden crear y consultar cohortes en su ámbito; completar y archivar son exclusivos de administración.
+- S2 — «Corrección manual de historial solo afecta entradas sin grupo; conserva histórico vinculado, exige carrera compatible y cuatrimestre anterior, deduplica y audita altas/bajas» (AC29). La corrección en cohorte activa se permite al coordinador de su carrera conforme a S14; fuera del estado activo, solo a administración.
+- S3 — «Grupo inicial de cohorte exige cohorte activa y misma carrera/modalidad/turno; rechazar materias ya cursadas añadidas de nuevo. Cohorte sin grupo inicial no se inicializa por inferencia» (AC28). El avance por activación de ciclo queda en T19.
+
+## Tasks
+
+- A1 · S1–S2 · inline · Implementado y verificado en emuladores: creación, consulta, estado y corrección manual de historial por HTTP. Riesgos 1, 2 y 4: historial persistido, autorización y concurrencia.
+- A2 · S3 · inline · Pendiente: vínculo inicial atómico e invariantes con materias del grupo.
+- A3 · S1–S3 · inline · Pendiente: interfaz integrada y evidencia de navegador.
+
+## Log
+
+- L1 — «Si continua».
+
+- L2 — RED: ruta inexistente (404 en vez de 403). GREEN: el caso HTTP T18 pasó incluidas dos sustituciones distintas y ocho idénticas en paralelo; estas últimas dejan una sola auditoría. Verificación independiente sin bloqueo; el caso inicial T15 exige un ciclo activo inexistente al arrancar y falló en emuladores ya poblados (17/18 de base). Tipos, lint y 39/39 unitarias correctos. A2 y A3 pendientes.

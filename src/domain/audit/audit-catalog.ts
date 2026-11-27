@@ -28,6 +28,7 @@ export type AuditEventType =
   | "cohort.create"
   | "cohort.advance"
   | "cohort.complete"
+  | "cohort.archive"
   | "cohort.history.manual_change";
 
 export const AUDIT_ENTITY_TYPES = [

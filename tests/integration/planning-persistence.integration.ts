@@ -813,3 +813,155 @@ test("T17 assignment contention preserves results, occupancy, load and audit", a
     });
   }
 });
+
+test("T18 cohort history preserves linked records and enforces career and quarter scope", async () => {
+  const careerId = randomUUID(),
+    otherCareer = randomUUID();
+  const [admin, coordinator, outsider] = await Promise.all([
+    actor("admin"),
+    actor("coordinator", careerId),
+    actor("coordinator", otherCareer),
+  ]);
+  const endpoint = base + "/api/cohorts";
+  const post = (data: object, cookie = coordinator.cookie) =>
+    fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: base,
+        "X-Requested-With": "XMLHttpRequest",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(data),
+    });
+  const get = (id: string, cookie = coordinator.cookie) =>
+    fetch(endpoint + "?cohortId=" + id, { headers: { Cookie: cookie } });
+  const fixture = db.batch(),
+    [past, newPast, linked, current, foreign] = Array.from({ length: 5 }, () => randomUUID());
+  for (const id of [careerId, otherCareer]) {
+    fixture.set(db.collection("careers").doc(id), { id, code: id, name: "T18 fixture career", active: true });
+  }
+  for (const [id, owner, quarter] of [
+    [past, careerId, 1],
+    [newPast, careerId, 1],
+    [linked, careerId, 1],
+    [current, careerId, 2],
+    [foreign, otherCareer, 1],
+  ] as const) {
+    fixture.set(db.collection("subjects").doc(id), {
+      id,
+      careerId: owner,
+      code: id,
+      name: "T18 fixture subject",
+      active: true,
+      quarter,
+    });
+  }
+  await fixture.commit();
+  const create = {
+    action: "create",
+    careerId,
+    name: "Cohorte de prueba",
+    currentQuarter: 2,
+    modality: "sabatino",
+    shift: "matutino",
+  };
+  assert.equal((await post(create, outsider.cookie)).status, 403);
+  const created = await post(create);
+  assert.equal(created.status, 201);
+  const { cohort } = await created.json();
+  assert.equal(cohort.initialGroupId, null);
+  assert.equal((await db.collection("groups").where("cohortGroupId", "==", cohort.id).get()).size, 0);
+  assert.equal((await get(cohort.id, outsider.cookie)).status, 403);
+  assert.equal((await get(cohort.id)).status, 200);
+
+  const rows = db.collection("cohortSubjectHistory");
+  const linkedRow = {
+    id: cohort.id + "__" + linked,
+    cohortGroupId: cohort.id,
+    subjectId: linked,
+    quarter: 1,
+    groupId: randomUUID(),
+  };
+  await rows.doc(linkedRow.id).create(linkedRow);
+  const update = (subjectIds: string[], cookie = coordinator.cookie) =>
+    post({ action: "replace-manual-history", cohortId: cohort.id, subjectIds }, cookie);
+  assert.equal((await update([past, past, linked])).status, 200);
+  assert.equal((await rows.where("cohortGroupId", "==", cohort.id).get()).size, 2);
+  const state = async () => (await rows.where("cohortGroupId", "==", cohort.id).get()).docs.map((d) => d.data());
+  const audits = db
+    .collection("auditEvents")
+    .where("entityId", "==", cohort.id)
+    .where("eventType", "==", "cohort.history.manual_change");
+  const before = await state();
+  const snapshot = async () => JSON.stringify({
+    cohort: (await db.collection("cohorts").doc(cohort.id).get()).data(),
+    history: (await rows.where("cohortGroupId", "==", cohort.id).get()).docs.map(d => [d.id, d.data()]).sort(),
+    audit: (await db.collection("auditEvents").where("entityId", "==", cohort.id).get()).docs.map(d => [d.id, d.data()]).sort()
+  });
+  const hashBeforeNoop = await snapshot();
+  assert.equal((await update([past, past])).status, 200);
+  assert.equal(await snapshot(), hashBeforeNoop, "no-op must not mutate history, cohort or audit");
+  assert.deepEqual(await Promise.all([update([past]), update([past])]).then(rs => rs.map(r => r.status)), [200, 200]);
+  assert.equal(await snapshot(), hashBeforeNoop, "racing no-ops must not emit audit or revise state");
+  assert.equal((await update([current])).status, 409);
+  assert.equal((await update([foreign])).status, 409);
+  assert.equal((await update([], outsider.cookie)).status, 403);
+  assert.deepEqual(await state(), before);
+  assert.equal(await snapshot(), hashBeforeNoop, "all rejected commands preserve complete stored state and audit");
+  assert.equal((await audits.get()).size, 1);
+
+  const groupId = randomUUID();
+  await db
+    .collection("groups")
+    .doc(groupId)
+    .create({ id: groupId, name: "Fixture", careerId, cohortGroupId: cohort.id, status: "draft" });
+  const member = db.collection("groupSubjects").doc(groupId + "__" + newPast);
+  await member.create({ groupId, subjectId: newPast, status: "active" });
+  assert.equal((await update([newPast])).status, 409);
+  assert.deepEqual(await state(), before);
+  await member.update({ status: "inactive" });
+  assert.equal((await update([newPast])).status, 200);
+  assert.deepEqual((await rows.doc(linkedRow.id).get()).data(), linkedRow);
+  assert.equal((await rows.doc(cohort.id + "__" + past).get()).exists, false);
+  assert.equal((await rows.doc(cohort.id + "__" + newPast).get()).exists, true);
+  const snapshots = (await audits.get()).docs.map((d) => d.data());
+  assert.deepEqual(snapshots.find((d) => d.before.subjectIds.includes(past))?.after.subjectIds, [newPast]);
+
+  const beforeRaceAudits = (await audits.get()).size;
+  const sameRacing = await Promise.all(Array.from({length: 8}, () => update([past])));
+  assert.ok(sameRacing.every(r => r.status === 200));
+  assert.equal((await audits.get()).size, beforeRaceAudits + 1, "eight identical racing writes produce exactly one audit mutation");
+  const racing = await Promise.all([update([past]), update([newPast])]);
+  assert.deepEqual(
+    racing.map((result) => result.status),
+    [200, 200],
+  );
+  const raced = await state();
+  assert.equal(raced.length, 2);
+  assert.deepEqual(
+    raced.find((row) => row.groupId !== null),
+    linkedRow,
+  );
+  assert.ok([past, newPast].includes(raced.find((row) => row.groupId === null)?.subjectId));
+  const transition = (status: string, cookie = coordinator.cookie) =>
+    post({ action: "transition", cohortId: cohort.id, status }, cookie);
+  assert.equal((await transition("completed")).status, 403);
+  assert.equal((await transition("completed", admin.cookie)).status, 200);
+  assert.equal((await update([])).status, 403);
+  assert.equal((await update([], admin.cookie)).status, 200);
+  assert.deepEqual(await state(), [linkedRow]);
+  const completedSnapshot = await snapshot();
+  assert.equal((await update([past])).status, 403);
+  assert.equal((await transition("completed", admin.cookie)).status, 409);
+  assert.equal(await snapshot(), completedSnapshot);
+  assert.equal((await transition("archived")).status, 403);
+  assert.equal((await transition("archived", admin.cookie)).status, 200);
+  const archivedSnapshot = await snapshot();
+  assert.equal((await transition("completed", admin.cookie)).status, 409);
+  assert.equal((await transition("archived", admin.cookie)).status, 409);
+  assert.equal((await update([past])).status, 403);
+  assert.equal(await snapshot(), archivedSnapshot);
+  assert.equal((await update([past], admin.cookie)).status, 200);
+  assert.deepEqual((await rows.doc(linkedRow.id).get()).data(), linkedRow);
+});
