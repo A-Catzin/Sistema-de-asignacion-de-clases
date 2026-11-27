@@ -5,11 +5,12 @@ import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 
-const base = "http://127.0.0.1:3100";
 const loopback = /^127\.0\.0\.1:[1-9]\d{0,4}$/;
+const appHost = process.env.PLANNING_APP_HOST ?? "127.0.0.1:3100";
+const base = "http://" + appHost;
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099";
 const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080";
-if (!loopback.test(authHost) || !loopback.test(firestoreHost)) throw new Error("Loopback emulators are required.");
+if (![appHost, authHost, firestoreHost].every(host => loopback.test(host))) throw new Error("Loopback app and emulators are required.");
 process.env.FIREBASE_AUTH_EMULATOR_HOST = authHost;
 process.env.FIRESTORE_EMULATOR_HOST = firestoreHost;
 const app = initializeApp({ projectId: "demo-sistema-asignacion" });
@@ -1129,4 +1130,89 @@ test("T18 initial group links explicitly once and excludes completed subjects", 
   } finally {
     await db.collection("academicCycles").doc(cycleId).update({ status: "draft", active: false });
   }
+});
+
+test("T19 activation atomically closes the old cycle and queues one durable job", async () => {
+  const [admin, coordinator] = await Promise.all([actor("admin"), actor("coordinator", randomUUID())]);
+  const makeCycle = async (status: "draft" | "active") => {
+    const input = { action: "create-cycle", code: randomUUID(), name: "T19 cycle fixture", status };
+    const response = await call(input, admin.cookie);
+    assert.equal(response.status, 201);
+    return (await response.json()).cycle.id as string;
+  };
+  const collection = db.collection("academicCycles");
+  const active = await collection.where("status", "==", "active").get();
+  assert.ok(active.size <= 1);
+  const oldId = active.empty ? await makeCycle("active") : active.docs[0].id;
+  const [targetId, otherId] = await Promise.all([makeCycle("draft"), makeCycle("draft")]);
+  const lock = db.collection("systemLocks").doc("activeAcademicCycle");
+  const jobs = db.collection("cycleActivationJobs");
+  const audits = db.collection("auditEvents").where("eventType", "==", "cycle.activate");
+  const post = (cycleId: string, cookie?: string, csrf = true) =>
+    fetch(base + "/api/cycle-activation", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...(csrf ? { Origin: base, "X-Requested-With": "XMLHttpRequest" } : {}),
+      },
+      body: JSON.stringify({ cycleId }),
+    });
+  const old = (await collection.doc(oldId).get()).data();
+  assert.equal((await post(targetId)).status, 401);
+  assert.equal((await post(targetId, coordinator.cookie)).status, 403);
+  assert.equal((await post(targetId, admin.cookie, false)).status, 403);
+  assert.deepEqual((await collection.doc(oldId).get()).data(), old);
+  assert.equal((await jobs.doc(targetId).get()).exists, false);
+  assert.equal((await audits.where("entityId", "==", targetId).get()).size, 0);
+
+  await lock.update({ cycleId: targetId });
+  const mismatch = await post(targetId, admin.cookie);
+  assert.equal(mismatch.status, 409);
+  assert.equal((await mismatch.json()).reason, "cycle-state-inconsistent");
+  assert.deepEqual((await collection.doc(oldId).get()).data(), old);
+  assert.equal((await jobs.doc(targetId).get()).exists, false);
+  assert.equal((await audits.where("entityId", "==", targetId).get()).size, 0);
+  await lock.update({ cycleId: oldId });
+  const results = await Promise.all([
+    post(targetId, admin.cookie),
+    post(targetId, admin.cookie),
+    post(otherId, admin.cookie),
+  ]);
+  assert.deepEqual(
+    results.map((result) => result.status).sort(),
+    results[2].status === 201 ? [201, 409, 409] : [200, 201, 409],
+  );
+  const winner = results[2].status === 201 ? otherId : targetId;
+  const loser = winner === targetId ? otherId : targetId;
+  assert.equal((await collection.doc(oldId).get()).get("status"), "finalized");
+  assert.equal((await collection.doc(oldId).get()).get("active"), false);
+  assert.equal((await collection.doc(loser).get()).get("status"), "draft");
+  assert.equal((await collection.doc(winner).get()).get("active"), true);
+  assert.equal((await lock.get()).get("cycleId"), winner);
+  assert.deepEqual(
+    (await collection.where("status", "==", "active").get()).docs.map((doc) => doc.id),
+    [winner],
+  );
+  assert.deepEqual(
+    (await collection.where("active", "==", true).get()).docs.map((doc) => doc.id),
+    [winner],
+  );
+  const job = (await jobs.doc(winner).get()).data();
+  assert.equal(job?.status, "pending");
+  assert.equal(job?.previousCycleId, oldId);
+  assert.equal((await jobs.doc(loser).get()).exists, false);
+  assert.equal((await post(winner, admin.cookie)).status, 200);
+  assert.equal((await post(oldId, admin.cookie)).status, 409);
+  assert.deepEqual((await jobs.doc(winner).get()).data(), job);
+  const events = await audits.where("entityId", "==", winner).get();
+  assert.equal(events.size, 1);
+  assert.equal(events.docs[0].get("correlationId"), job?.correlationId);
+  assert.equal(events.docs[0].get("before.previousActiveCycleId"), oldId);
+  assert.equal(events.docs[0].get("actorUid"), admin.uid);
+  const unsafe = await call(
+    { action: "create-cycle", code: randomUUID(), name: "T19 competing active", status: "active" },
+    admin.cookie,
+  );
+  assert.equal(unsafe.status, 409);
 });

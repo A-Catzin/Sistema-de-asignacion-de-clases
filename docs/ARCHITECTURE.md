@@ -240,3 +240,9 @@ Separación de entornos, logs sin datos sensibles, alertas de fallos/costos y re
 ### T16: ocupación en la aplicación
 
 La transacción de `POST /api/assignments` lee y actualiza una guarda de revisión por cada grupo, docente y aula afectados (anteriores y nuevos). Las asignaciones activas son la fuente de ocupación y carga, no una segunda copia en las guardas. Así, una baja de grupo que cancela sus asignaciones también libera los recursos. El cambio de asignación y la auditoría se confirman juntos. Las consultas se limitan a los recursos afectados, no al ciclo. La medición de cuatro lecturas del prototipo T05 **no** corresponde a esta implementación: el costo depende de las asignaciones activas por recurso y el costo debe comprobarse en T26. En T17, las tandas de 6 y 20 altas sobre recursos distintos se guardaron completas; 6 altas sobre la misma aula dejaron 1 activa. Los tiempos HTTP en emuladores fueron 3,38–3,40 s (6 altas independientes) y 3,80–7,19 s (20). Incluyen servidor, autenticación y emulación, no representan una estimación de latencia ni de facturación en Firebase.
+
+### T19: cambio de ciclo y avance en fases
+
+`POST /api/cycle-activation` cambia el ciclo activo y crea el registro `cycleActivationJobs/{cycleId}` en la misma transacción que la auditoría. Usa el mismo puntero `systemLocks/activeAcademicCycle` que la creación inicial de T15. Si el puntero, el estado y el indicador de actividad discrepan, no cambia nada. Repetir la activación del mismo ciclo devuelve el trabajo existente; no se activa un borrador distinto mientras el trabajo actual esté pendiente.
+
+Este primer paso tiene como máximo cinco escrituras: cierre anterior (si existe), activación objetivo, puntero, trabajo y auditoría. El avance de cohortes no forma parte de esa transacción; se reanudará por separado en la segunda unidad de T19. No usar este paso aislado como sustituto del flujo operativo completo.

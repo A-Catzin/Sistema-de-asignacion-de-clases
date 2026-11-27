@@ -129,3 +129,7 @@ En **Panel → Cohortes e historial**, selecciona una carrera y crea una cohorte
 La API de `/api/cohorts` permite crear y consultar una cohorte en una carrera del ámbito del usuario. La creación no genera un grupo. Para crear el grupo inicial, pasa `cohortGroupId` de forma explícita en `POST /api/planning` con `action: "create-group"`. Debe coincidir con la carrera, modalidad y turno de la cohorte activa. Solo una solicitud puede establecer el vínculo; no se permite volver a agregar una materia del historial. La acción `replace-manual-history` reemplaza el conjunto de materias manuales y conserva toda entrada ligada a un grupo; los cambios se auditan en la misma transacción. Solo administración puede completar o archivar.
 
 Con emuladores y la app en el puerto 3100, ejecutar `node --test --test-name-pattern=T18 tests/integration/planning-persistence.integration.ts`. Usa datos sintéticos y verifica los límites de carrera y cuatrimestre, la preservación de registros vinculados y el reemplazo concurrente.
+
+### Activación de ciclo (T19, fase de cambio)
+
+En emuladores desechables, ejecuta `node --test --test-name-pattern='T19 activation'` sobre `tests/integration/planning-persistence.integration.ts`. La prueba cambia el ciclo activo y deja un trabajo pendiente, así que no la corras sobre datos que quieras conservar. Con app y emuladores aislados se pueden indicar `PLANNING_APP_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` y `FIRESTORE_EMULATOR_HOST` (solo loopback). El flujo completo de avance y la pantalla se incorporan después de esta fase.
