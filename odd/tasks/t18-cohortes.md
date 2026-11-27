@@ -23,3 +23,5 @@ Verificación: HTTP con emuladores, Vitest, tipos, lint y navegador para la inte
 - L3 — Revisión adicional A1 aprobada y confirmada por acuse exacto. A2: RED: la creación sin validar cohorte devolvía 400 en vez de 409 para carrera incompatible. GREEN: confirma un solo grupo inicial, conserva el historial y evita que la misma materia quede a la vez cursada y activa. Verificador independiente: rechazo sin efectos parciales; salida equivalente a 7cc5a48 para grupos sin vínculo (campo omitido o nulo), materias duplicadas y ciclo inexistente.
 
 - L4 — Revisión A2 aprobada y confirmada por acuse exacto. A3 RED sin enlace y luego envío nativo por falta de hidratación; GREEN después de habilitar los formularios de cohorte al estar hidratados. HTTP completo 20/20 en emuladores limpios (incluye T15), Chromium 2/2, Vitest 39/39, tipos, lint y compilación Webpack. Verificador independiente confirmó ámbito, edición manual y estados. T19 queda pendiente; no se publicó.
+
+- L5 — A3: `8aec77e` recibió aprobación nativa en permisos y fiabilidad, sin hallazgos; el acuse exacto cerró la revisión. Entorno temporal de pruebas detenido; no se publicó.
