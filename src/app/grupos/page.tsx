@@ -5,6 +5,7 @@ import { getPlanningGroup, readDeletedGroupHistory } from "@/application/groups/
 import { planningDirectory } from "@/application/groups/planning-directory";
 import { listClassrooms } from "@/application/schedules/schedule-service";
 import { Button } from "@/components/ui/button";
+import { GroupAssignments } from "@/features/assignments/group-assignments";
 import { CommandForm } from "@/features/planning/command-form";
 import { GroupFields, Hours, Select, TextField } from "@/features/planning/fields";
 import { getCurrentActorScope } from "@/lib/auth/server-scope";
@@ -98,6 +99,9 @@ export default async function GroupsPage({ searchParams }: { searchParams: Searc
         {open && (candidates.length ? <CommandForm action="add-group-subject" label="Agregar materia" target={{ groupId: group.id }}>
           <Select name="subjectId" label="Materia de la carrera" options={candidates.map(s => ({ id:s.id, name:s.code + " · " + s.name }))}/><Hours/></CommandForm>
           : <p className="text-sm text-muted">No hay otras materias activas de esta carrera disponibles para agregar.</p>)}
+        <GroupAssignments actor={actor} group={group} classrooms={rooms.classrooms}
+          subjects={members.filter(m => catalog.some(s => s.id === m.subjectId && s.active))
+            .map(m => ({ id: m.subjectId, name: m.subjectCode + " · " + (catalog.find(s => s.id === m.subjectId)?.name ?? "Materia") }))}/>
         {admin && open && <details><summary className="cursor-pointer font-semibold">Editar datos del grupo</summary><CommandForm action="update-group" label="Guardar grupo" target={{ groupId: group.id }}>
           <GroupFields group={group} cycles={cycles.filter(c => c.active || c.id === group.cycleId)} rooms={rooms.classrooms.filter(r => r.active || r.id === group.classroomId)}/></CommandForm></details>}
         <div className="flex flex-wrap gap-3 border-t border-line pt-4">

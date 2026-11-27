@@ -12,8 +12,8 @@ Verificación: Vitest, HTTP y Chromium con emuladores, tipos, lint y compilació
 
 ## Tasks
 
-- A1 · S1–S2, S4 · inline · Implementado y verificado en local: contrato, transacción, auditoría y dos pruebas HTTP de T16. Riesgos 2 y 4: autorización y concurrencia.
-- A2 · S3–S4 · inline · Depende del contrato de A1: formulario y lista dentro de la ficha, prueba de navegador, guía y tablero. Verificación independiente por el alcance de A1. Previsión conjunta: 400–650 líneas.
+- A1 · S1–S2, S4 · inline · Implementado y verificado en local (`ce2cf9c`, `ae1e487`): contrato, transacción, auditoría y dos pruebas HTTP de T16. Riesgos 2 y 4: autorización y concurrencia.
+- A2 · S3–S4 · inline · Implementado y verificado: formulario y lista en la ficha, prueba en navegador, guía y tablero.
 
 ## Log
 
@@ -24,3 +24,5 @@ Verificación: Vitest, HTTP y Chromium con emuladores, tipos, lint y compilació
 - L3 — «No que se rechacen si no que se avise que esta cruzado el horario». R3-001: se conserva la regla de no bloqueo entre módulos y se distingue la coincidencia de calendario mediante un aviso no bloqueante.
 
 - L4 — Aviso R3-001: RED sin mensaje, GREEN 2/2 HTTP T16, 39/39 unitarias, tipos y lint. Falta mostrar el aviso en el formulario (A2).
+
+- L5 — A2: Chromium RED en la base sin sección de asignaciones; GREEN con alta, aviso visible sin bloqueo, edición, cancelación e historial en escritorio y móvil. Se revisó la captura del mensaje. Tipos/lint correctos; 39/39 unitarias; build de producción correcto con Webpack. La revisión adicional de A1 no se cerró: la recuperación creó un sucesor sin continuación válida. No se publicó. T17 conserva la verificación ampliada de concurrencia.

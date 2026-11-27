@@ -93,7 +93,9 @@ Para las pruebas aisladas del prototipo de integridad/ciclos (`prototypes/assign
 1. Iniciar sesión con una cuenta de prueba activa y abrir **Panel → Planificación de grupos** (`/grupos`).
 2. Con una carrera y materias activas de **Oferta académica**, administración puede crear el primer ciclo activo en **Ciclos escolares** e indicar fechas de módulos. Seleccionar la carrera en el directorio y pulsar **Filtrar grupos**.
 3. Crear un grupo. En su ficha, seleccionar una materia de esa carrera, indicar horas semanales y pulsar **Agregar materia**. Recargar para verificar la persistencia. Un coordinador puede ajustar las horas en su carrera; retirar la materia es exclusivo de administración y requiere que no tenga asignaciones activas.
-4. Enviar el grupo a revisión. La asignación de docentes y bloques a materias corresponde a T16; el cierre rechazará un grupo incompleto. El historial de un grupo eliminado se abre desde el mismo directorio.
+4. En la ficha, abre **Asignaciones → Nueva asignación**. Selecciona materia, docente, bloque y horas; el aula del grupo se usa por defecto. En **Editar asignación** puedes cambiar esos datos en un grupo abierto. **Cancelar asignación** libera la carga y conserva el registro.
+5. Si los módulos 1 y 2 coinciden en una fecha y horario con un recurso compartido, se guarda y se muestra un aviso en el formulario. Los cruces bloqueantes se muestran como errores y no se guardan.
+6. Envía el grupo a revisión. El cierre rechazará un grupo incompleto. El historial de un grupo eliminado se abre desde el mismo directorio.
 
 ### API
 
@@ -115,4 +117,4 @@ Para incorporar una materia a un grupo abierto, enviar `add-group-subject` con `
 
 Con emuladores dedicados y la aplicación local en el puerto 3100 (`./node_modules/.bin/next dev --hostname 127.0.0.1 --port 3100`), ejecutar `node tests/integration/planning-persistence.integration.ts`. La prueba crea datos sintéticos y supone que no hay ciclos activos al inicio. La prueba de navegador `node --test tests/browser/planning.smoke.mjs` usa el mismo servidor, Chromium y Playwright instalados localmente; si son externos, indicar `PLAYWRIGHT_MODULE` (ruta al paquete) y `CHROMIUM_PATH` (ejecutable). Ejecutar primero la integración HTTP y luego la de navegador en emuladores desechables: ambas crean datos ficticios; el recorrido de navegador puede crear un ciclo activo.
 
-**Asignaciones (T16, API local):** con los mismos emuladores y el servidor del puerto 3100, ejecuta `node --test --test-name-pattern=T16 tests/integration/planning-persistence.integration.ts`. Usa datos sintéticos nuevos; no necesita que el catálogo esté vacío. Comprueba alta, edición y cancelación por HTTP, auditoría, rechazo de cruces y permisos del coordinador. El formulario de `/grupos` se entrega por separado dentro de T16.
+**Asignaciones (T16, API local):** con los mismos emuladores y el servidor del puerto 3100, ejecuta `node --test --test-name-pattern=T16 tests/integration/planning-persistence.integration.ts`. Usa datos sintéticos nuevos; no necesita que el catálogo esté vacío. Comprueba alta, edición y cancelación por HTTP, auditoría, rechazo de cruces y permisos del coordinador. La prueba de navegador comprueba que el aviso se ve y que se puede editar y cancelar desde la ficha.

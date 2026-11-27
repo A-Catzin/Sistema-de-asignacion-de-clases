@@ -9,9 +9,16 @@ import { getFirestore } from "firebase-admin/firestore";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
-const base = "http://127.0.0.1:3100";
-process.env.FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:9099";
-process.env.FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080";
+const loopback = /^127\.0\.0\.1:[1-9]\d{0,4}$/;
+const appHost = process.env.PLANNING_APP_HOST ?? "127.0.0.1:3100";
+const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099";
+const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080";
+if (![appHost, authHost, firestoreHost].every(host => loopback.test(host))) {
+  throw new Error("Loopback app and emulators are required.");
+}
+const base = "http://" + appHost;
+process.env.FIREBASE_AUTH_EMULATOR_HOST = authHost;
+process.env.FIRESTORE_EMULATOR_HOST = firestoreHost;
 const app = initializeApp({ projectId: "demo-sistema-asignacion" });
 const db = getFirestore(app);
 
@@ -22,8 +29,9 @@ async function login(context, role, careerId) {
   if (role === "coordinator") {
     await db.collection("coordinators").doc(uid).set({ active: true });
     await db.collection("coordinatorCareers").doc(uid + "__" + careerId).set({ coordinatorId: uid, careerId });
+    await db.collection("coordinatorTeachers").doc(uid + "__" + careerId).set({ coordinatorId: uid, teacherId: careerId });
   }
-  const auth = await context.request.post("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-local-api-key",
+  const auth = await context.request.post(`http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-local-api-key`,
     { data: { email, password, returnSecureToken: true } });
   const session = await context.request.post(base + "/api/auth/session", { headers: { Origin: base, "X-Requested-With": "XMLHttpRequest" },
     data: { idToken: (await auth.json()).idToken } });
@@ -41,7 +49,14 @@ test("desktop and mobile planning: prepare a group, enforce scope, and retain it
   const foreignName = "Carrera ajena " + id.slice(0,8);
   const foreignGroup = "Grupo ajeno " + id.slice(0,8);
   const subjectName = "Bases de datos " + id.slice(0,8);
+  const teacherName = "Docente de prueba " + id.slice(0,8);
+  const template = { active: true, modality: "sabatino", shift: "matutino" };
   await Promise.all([
+    db.collection("teachers").doc(id).set({ id, name: teacherName, active: true, maxHoursHundredths: 600 }),
+    db.collection("scheduleTemplates").doc(id).set({ id, ...template }),
+    ...[1, 2].map(module => db.collection("scheduleBlocks").doc(id + "-" + module).set({
+      id: id + "-" + module, templateId: id, ...template, dayOfWeek: 6, module, startMinute: 540, endMinute: 600, isCustom: false
+    })),
     db.collection("careers").doc(id).set({ id, code: "SIS", name: "Carrera de prueba", active: true }),
     db.collection("careers").doc("foreign-" + id).set({ id: "foreign-" + id, code: "OTRA", name: foreignName, active: true }),
     db.collection("groups").doc("other-" + id).set({ id: "other-" + id, name: foreignGroup, careerId: "foreign-" + id,
@@ -67,13 +82,14 @@ test("desktop and mobile planning: prepare a group, enforce scope, and retain it
   }
   const create = page.getByRole("form", { name: "Crear grupo" });
   await create.getByLabel("Nombre del grupo").fill(groupName);
+  await create.getByLabel("Modalidad").selectOption("sabatino");
   await create.getByRole("button", { name: "Crear grupo" }).click();
   await page.getByRole("heading", { name: groupName }).waitFor();
   const add = page.getByRole("form", { name: "Agregar materia" });
   await add.getByLabel("Materia de la carrera").selectOption(id);
   await add.getByLabel("Horas planeadas").fill("2.25");
   await add.getByRole("button").click();
-  await page.getByText("ISC08 · " + subjectName, { exact: true }).waitFor();
+  await page.getByRole("strong").filter({ hasText: "ISC08 · " + subjectName }).waitFor();
   const groupUrl = page.url();
   await coord.goto(base + "/grupos?career=foreign-" + id + "&group=other-" + id);
   await coord.getByText("El grupo no está disponible en esta carrera.").waitFor();
@@ -81,6 +97,37 @@ test("desktop and mobile planning: prepare a group, enforce scope, and retain it
   await coord.goto(groupUrl);
   await coord.getByRole("heading", { name: groupName }).waitFor();
   assert.equal(await coord.getByRole("option", { name: foreignName }).count(), 0);
+  const assignments = coord.getByRole("region", { name: "Asignaciones" });
+  await assignments.getByText("Nueva asignación", { exact: true }).click();
+  const assign = assignments.getByRole("form", { name: "Crear asignación" });
+  await assign.getByLabel("Materia").selectOption(id);
+  await assign.getByLabel("Docente").selectOption(id);
+  await assign.getByLabel("Bloque").selectOption(id + "-1");
+  await assign.getByLabel("Horas asignadas").fill("2");
+  await assign.getByLabel("Fechas especiales").fill("2027-02-06");
+  await assign.getByRole("button").click();
+  await assignments.getByRole("paragraph").filter({ hasText: teacherName }).waitFor();
+  await assign.getByLabel("Materia").selectOption(id);
+  await assign.getByLabel("Docente").selectOption(id);
+  await assign.getByLabel("Bloque").selectOption(id + "-2");
+  await assign.getByLabel("Horas asignadas").fill("2");
+  await assign.getByLabel("Fechas especiales").fill("2027-02-06");
+  await assign.getByRole("button").click();
+  await assign.getByRole("status").filter({ hasText: /cruce.*módulos/i }).waitFor();
+  await assignments.getByText("Editar asignación", { exact: true }).last().click();
+  const edit = assignments.getByRole("form", { name: "Guardar asignación" }).filter({ visible: true });
+  await edit.getByLabel("Horas asignadas").fill("2.25");
+  await edit.getByRole("button").click();
+  await edit.getByRole("status").filter({ hasText: /cruce.*módulos/i }).waitFor();
+  if (process.env.PLANNING_SCREENSHOTS) {
+    await coord.screenshot({ path: process.env.PLANNING_SCREENSHOTS + "/assignment-warning.png", fullPage: true });
+  }
+  coord.on("dialog", dialog => dialog.accept());
+  const cancels = assignments.getByRole("button", { name: "Cancelar asignación" });
+  await cancels.last().click();
+  await assignments.getByText("Cancelada", { exact: true }).first().waitFor();
+  await cancels.last().click();
+  await assignments.getByText("Cancelada", { exact: true }).nth(1).waitFor();
   await coord.getByText("Gestionar materia ISC08").click();
   assert.equal(await coord.getByRole("button", { name: "Retirar materia" }).count(), 0);
   const hours = coord.getByRole("form", { name: "Guardar horas" });
