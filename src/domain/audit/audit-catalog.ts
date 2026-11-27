@@ -26,6 +26,7 @@ export type AuditEventType =
   | "assignment.update"
   | "assignment.cancel"
   | "cohort.create"
+  | "cohort.link_initial_group"
   | "cohort.advance"
   | "cohort.complete"
   | "cohort.archive"

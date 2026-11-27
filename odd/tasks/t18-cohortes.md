@@ -10,8 +10,8 @@ Verificación: HTTP con emuladores, Vitest, tipos, lint y navegador para la inte
 
 ## Tasks
 
-- A1 · S1–S2 · inline · Implementado y verificado en emuladores: creación, consulta, estado y corrección manual de historial por HTTP. Riesgos 1, 2 y 4: historial persistido, autorización y concurrencia.
-- A2 · S3 · inline · Pendiente: vínculo inicial atómico e invariantes con materias del grupo.
+- A1 · S1–S2 · inline · Implementado y verificado en emuladores (`7cc5a48`): creación, consulta, estado y corrección manual de historial por HTTP. Riesgos 1, 2 y 4: historial persistido, autorización y concurrencia.
+- A2 · S3 · inline · Implementado y verificado en emuladores: vínculo inicial atómico e invariantes con materias del grupo. Riesgos 2 y 4: autorización y concurrencia.
 - A3 · S1–S3 · inline · Pendiente: interfaz integrada y evidencia de navegador.
 
 ## Log
@@ -19,3 +19,5 @@ Verificación: HTTP con emuladores, Vitest, tipos, lint y navegador para la inte
 - L1 — «Si continua».
 
 - L2 — RED: ruta inexistente (404 en vez de 403). GREEN: el caso HTTP T18 pasó incluidas dos sustituciones distintas y ocho idénticas en paralelo; estas últimas dejan una sola auditoría. Verificación independiente sin bloqueo; el caso inicial T15 exige un ciclo activo inexistente al arrancar y falló en emuladores ya poblados (17/18 de base). Tipos, lint y 39/39 unitarias correctos. A2 y A3 pendientes.
+
+- L3 — Revisión adicional A1 aprobada y confirmada por acuse exacto. A2: RED: la creación sin validar cohorte devolvía 400 en vez de 409 para carrera incompatible. GREEN: confirma un solo grupo inicial, conserva el historial y evita que la misma materia quede a la vez cursada y activa. Verificador independiente: rechazo sin efectos parciales; salida equivalente a 7cc5a48 para grupos sin vínculo (campo omitido o nulo), materias duplicadas y ciclo inexistente.

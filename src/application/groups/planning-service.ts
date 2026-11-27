@@ -25,6 +25,7 @@ const cycleInput = z.object({
 });
 const groupInput = z.object({
   action: z.literal("create-group"), name, cycleId: documentId, careerId: documentId,
+  cohortGroupId: documentId.nullable().optional(),
   quarter: z.number().int().min(1).max(12), classroomId: documentId.nullable().default(null),
   modality: z.enum(["escolarizado", "modular", "virtual_modular", "maestrias", "sabatino"]),
   shift: z.enum(["matutino", "vespertino"]),
@@ -62,7 +63,7 @@ const forbidden = () => failure(403, "forbidden", "No tienes permiso para realiz
 const missingGroup = () => failure(404, "group-not-found", "El grupo no existe.");
 
 function audit(tx: Transaction, actor: NonNullable<ActorScope>, eventType: AuditEventType,
-  entityType: "academic_cycle" | "group" | "group_subject", id: string, before: Record<string, unknown> | null,
+  entityType: "academic_cycle" | "group" | "group_subject" | "cohort", id: string, before: Record<string, unknown> | null,
   after: Record<string, unknown> | null, correlationId: string) {
   queueAuditEventInTransaction(tx, buildAuditRecord({ id: randomUUID(), eventType, entityType,
     entityId: id, actorUid: actor.uid, actorRole: actor.role, before, after, correlationId }));
@@ -112,7 +113,8 @@ async function createGroup(actor: NonNullable<ActorScope>, input: z.infer<typeof
   const db = getAdminFirestore();
   const ref = db.collection("groups").doc();
   const group = { id: ref.id, name: input.name, careerId, cycleId, classroomId,
-    quarter: input.quarter, modality: input.modality, shift: input.shift, status: "draft" as const };
+    quarter: input.quarter, modality: input.modality, shift: input.shift, status: "draft" as const,
+    ...(input.cohortGroupId ? { cohortGroupId: input.cohortGroupId } : {}) };
   return db.runTransaction(async (tx) => {
     const [cycle, career, classroom, catalog] = await Promise.all([
       tx.get(db.collection("academicCycles").doc(cycleId)), tx.get(db.collection("careers").doc(careerId)),
@@ -125,11 +127,34 @@ async function createGroup(actor: NonNullable<ActorScope>, input: z.infer<typeof
     if (career.data()?.active !== true || (classroomId && classroom?.data()?.active !== true)) {
       return failure(400, "inactive-group-reference", "Elige una carrera y un aula activas.");
     }
+    const cohortRef = input.cohortGroupId ? db.collection("cohorts").doc(input.cohortGroupId) : null;
+    const cohort = cohortRef ? (await tx.get(cohortRef)).data() : null;
+    if (cohortRef) {
+      if (!cohort || cohort.status !== "active" || cohort.careerId !== careerId ||
+          cohort.modality !== group.modality || cohort.shift !== group.shift) {
+        return failure(409, "incompatible-cohort", "Elige una cohorte activa de la misma carrera, modalidad y turno.");
+      }
+      const previous = await tx.get(db.collection("groups").where("cohortGroupId", "==", cohortRef.id).limit(1));
+      if (cohort.initialGroupId || !previous.empty)
+        return failure(409, "cohort-initialized", "La cohorte ya tiene un grupo inicial.");
+      const history = await tx.get(db.collection("cohortSubjectHistory").where("cohortGroupId", "==", cohortRef.id).limit(201));
+      const alreadyTaken = new Set(history.docs.map(item => item.get("subjectId")));
+      if (history.size > 200 || history.docs.some(item => !Number.isSafeInteger(item.get("quarter")) || item.get("quarter") >= group.quarter))
+        return failure(409, "invalid-cohort-quarter", "El cuatrimestre del grupo debe ser posterior a las materias del historial.");
+      if (subjects.some(subject => alreadyTaken.has(subject.subjectId)))
+        return failure(409, "subject-already-taken", "La cohorte ya cursó una de las materias del grupo.");
+    }
     const groupSubjects = [];
     for (const [index, subject] of subjects.entries()) {
       const member = catalogMember(ref.id, careerId, subject, catalog[index].data());
       if (!member) return failure(400, "invalid-group-subject", "Elige materias activas de la carrera del grupo.");
       groupSubjects.push(member);
+    }
+    if (cohortRef && cohort) {
+      const changes = { initialGroupId: ref.id, currentQuarter: group.quarter };
+      tx.update(cohortRef, changes);
+      audit(tx, actor, "cohort.link_initial_group", "cohort", cohortRef.id,
+        { initialGroupId: null, currentQuarter: cohort.currentQuarter ?? null }, changes, correlationId);
     }
     tx.create(ref, group);
     for (const subject of groupSubjects) tx.create(db.collection("groupSubjects").doc(subject.id), subject);
@@ -152,6 +177,9 @@ async function updateGroup(actor: NonNullable<ActorScope>, input: z.infer<typeof
     const updated = { ...group, ...input.changes };
     if (!validateModalityShift(updated.modality, updated.shift)) {
       return failure(400, "invalid-modality-shift", "El turno no es válido para esa modalidad.");
+    }
+    if (group.cohortGroupId && (updated.modality !== group.modality || updated.shift !== group.shift || updated.quarter !== group.quarter)) {
+      return failure(409, "cohort-group-protected", "No puedes cambiar la modalidad, el turno ni el cuatrimestre de un grupo ligado a una cohorte.");
     }
     if (updated.cycleId !== group.cycleId) {
       const cycle = (await tx.get(db.collection("academicCycles").doc(updated.cycleId))).data();

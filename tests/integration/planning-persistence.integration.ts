@@ -965,3 +965,168 @@ test("T18 cohort history preserves linked records and enforces career and quarte
   assert.equal((await update([past], admin.cookie)).status, 200);
   assert.deepEqual((await rows.doc(linkedRow.id).get()).data(), linkedRow);
 });
+
+test("T18 initial group links explicitly once and excludes completed subjects", async () => {
+  const careerId = randomUUID(),
+    outside = randomUUID(),
+    cycleId = randomUUID();
+  const [admin, coordinator, outsider] = await Promise.all([
+    actor("admin"),
+    actor("coordinator", careerId),
+    actor("coordinator", outside),
+  ]);
+  const cohortCommand = (data: object, cookie = coordinator.cookie) =>
+    fetch(base + "/api/cohorts", {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: base,
+        "X-Requested-With": "XMLHttpRequest",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(data),
+    });
+  const batch = db.batch(),
+    [past, current, competing] = Array.from({ length: 3 }, () => randomUUID());
+  batch.create(db.collection("careers").doc(careerId), {
+    id: careerId,
+    code: careerId,
+    name: "T18 link career",
+    active: true,
+  });
+  batch.create(db.collection("careers").doc(outside), {
+    id: outside,
+    code: outside,
+    name: "T18 outside career",
+    active: true,
+  });
+  batch.create(db.collection("academicCycles").doc(cycleId), {
+    id: cycleId,
+    code: cycleId,
+    name: "T18 link cycle",
+    active: true,
+    status: "active",
+  });
+  for (const [id, quarter] of [
+    [past, 1],
+    [current, 2],
+    [competing, 1],
+  ] as const)
+    batch.create(db.collection("subjects").doc(id), {
+      id,
+      careerId,
+      code: id,
+      name: "T18 link subject",
+      active: true,
+      quarter,
+    });
+  await batch.commit();
+  try {
+    const create = {
+      action: "create",
+      careerId,
+      name: "Cohorte T18",
+      currentQuarter: 2,
+      modality: "sabatino",
+      shift: "matutino",
+    };
+    const created = await cohortCommand(create);
+    assert.equal(created.status, 201);
+    const { cohort } = await created.json();
+    const ref = db.collection("cohorts").doc(cohort.id);
+    const correction = (subjectIds: string[]) =>
+      cohortCommand({ action: "replace-manual-history", cohortId: cohort.id, subjectIds });
+    assert.equal((await correction([past])).status, 200);
+    const link = {
+      action: "create-group",
+      cohortGroupId: cohort.id,
+      careerId,
+      cycleId,
+      name: "Grupo inicial",
+      quarter: 2,
+      modality: create.modality,
+      shift: create.shift,
+      subjects: [{ subjectId: current, plannedHoursHundredths: 200 }],
+    };
+    const snapshot = async () => {
+      const queries = [
+        db.collection("groups").where("careerId", "in", [careerId, outside]),
+        db.collection("groupSubjects").where("subjectId", "in", [past, current, competing]),
+        db.collection("auditEvents").where("actorUid", "in", [admin.uid, coordinator.uid, outsider.uid]),
+        db.collection("cohortSubjectHistory").where("cohortGroupId", "==", cohort.id),
+      ];
+      return {
+        cohort: (await ref.get()).data(),
+        collections: await Promise.all(
+          queries.map(async (q) =>
+            (await q.get()).docs.map((d) => ({ id: d.id, data: d.data() })).sort((a, b) => a.id.localeCompare(b.id)),
+          ),
+        ),
+      };
+    };
+    const rejected = async (invoke: () => Promise<Response>, status: number) => {
+      const before = await snapshot();
+      assert.equal((await invoke()).status, status);
+      assert.deepEqual(await snapshot(), before, "Rejected command changed audit/membership/cohort/history");
+    };
+    await rejected(() => call(link, outsider.cookie), 403);
+    for (const fields of [
+      { careerId: outside },
+      { modality: "escolarizado" },
+      { shift: "vespertino" },
+      { quarter: 1 },
+      { subjects: [{ subjectId: past, plannedHoursHundredths: 100 }] },
+    ]) {
+      await rejected(() => call({ ...link, ...fields }, admin.cookie), 409);
+    }
+    await rejected(
+      () => call({ ...link, subjects: [{ subjectId: randomUUID(), plannedHoursHundredths: 100 }] }, admin.cookie),
+      400,
+    );
+    const linked = db.collection("groups").where("cohortGroupId", "==", cohort.id);
+    assert.equal((await linked.get()).size, 0);
+    assert.equal((await ref.get()).get("initialGroupId"), null);
+    const results = await Promise.all([call(link, coordinator.cookie), call(link, coordinator.cookie)]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+    const groups = await linked.get();
+    assert.equal(groups.size, 1);
+    const groupId = groups.docs[0].id;
+    assert.equal((await ref.get()).get("initialGroupId"), groupId);
+    const audit = db
+      .collection("auditEvents")
+      .where("entityId", "==", cohort.id)
+      .where("eventType", "==", "cohort.link_initial_group");
+    assert.equal((await audit.get()).size, 1);
+    const add = (subjectId: string) =>
+      call({ action: "add-group-subject", groupId, subjectId, plannedHoursHundredths: 100 }, coordinator.cookie);
+    await rejected(() => add(past), 409);
+    await rejected(
+      () => call({ action: "update-group", groupId, changes: { shift: "vespertino" } }, admin.cookie),
+      409,
+    );
+    const raced = await Promise.all([add(competing), correction([past, competing])]);
+    assert.ok(
+      [
+        [201, 409],
+        [409, 200],
+      ].some(([left, right]) => raced[0].status === left && raced[1].status === right),
+    );
+    const pending = await cohortCommand({ ...create, name: "No inicializada" });
+    const { cohort: archived } = await pending.json();
+    const unlinkedInput = { ...link, cohortGroupId: undefined };
+    const unlinkedResponse = await call(unlinkedInput, coordinator.cookie);
+    assert.equal(unlinkedResponse.status, 201);
+    const unlinkedBody = await unlinkedResponse.json();
+    assert.equal("cohortGroupId" in unlinkedBody.group, false);
+    assert.equal((await db.collection("cohorts").doc(archived.id).get()).get("initialGroupId"), null);
+    assert.equal((await db.collection("groups").where("cohortGroupId", "==", archived.id).get()).size, 0);
+    assert.equal(
+      (await cohortCommand({ action: "transition", cohortId: archived.id, status: "archived" }, admin.cookie)).status,
+      200,
+    );
+    assert.equal((await call({ ...link, cohortGroupId: archived.id }, coordinator.cookie)).status, 409);
+    assert.equal((await db.collection("groups").where("cohortGroupId", "==", archived.id).get()).size, 0);
+  } finally {
+    await db.collection("academicCycles").doc(cycleId).update({ status: "draft", active: false });
+  }
+});
