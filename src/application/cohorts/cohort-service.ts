@@ -33,7 +33,7 @@ const commands = z.discriminatedUnion("action", [
 type Actor = NonNullable<ActorScope>;
 const failure = (status: number, error: string) => ({ status, body: { ok: false as const, error } });
 const forbidden = () => failure(403, "No tienes permiso para esta operación de cohortes.");
-const success = (status: number, data: object) => ({ status, body: { ok: true as const, ...data } });
+const success = <T extends object>(status: number, data: T) => ({ status, body: { ok: true as const, ...data } });
 
 function audit(
   tx: Transaction,
@@ -202,4 +202,14 @@ export async function mutateCohort(actor: Actor, raw: unknown) {
     );
     return success(200, { manualCount: after.length });
   });
+}
+
+
+export async function listCohortsForCareer(actor: Actor, careerId: string) {
+  if (!id.safeParse(careerId).success || !canAccessCohort(actor, "read", careerId).ok) return [];
+  const rows = await getAdminFirestore().collection("cohorts").where("careerId", "==", careerId).get();
+  return rows.docs.flatMap(doc => {
+    const value = stored.safeParse({ ...doc.data(), id: doc.id });
+    return value.success ? [value.data] : [];
+  }).sort((a, b) => a.name.localeCompare(b.name, "es"));
 }

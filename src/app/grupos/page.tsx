@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { readCohort } from "@/application/cohorts/cohort-service";
 import { listCareers, listSubjects, listTeacherProfiles } from "@/application/academic/offer-service";
 import { getPlanningGroup, readDeletedGroupHistory } from "@/application/groups/planning-service";
 import { planningDirectory } from "@/application/groups/planning-directory";
@@ -40,7 +41,9 @@ export default async function GroupsPage({ searchParams }: { searchParams: Searc
   const group = detail?.ok ? detail.group : null;
   const members = detail?.ok ? detail.subjects.filter(s => s.status === "active") : [];
   const open = group?.status === "draft" || group?.status === "review";
-  const candidates = catalog.filter(s => s.active && !members.some(m => m.subjectId === s.id));
+  const cohortDetail = group?.cohortGroupId ? (await readCohort(actor, group.cohortGroupId)).body : null;
+  const taken = new Set(cohortDetail?.ok ? cohortDetail.history.map(entry => entry.subjectId) : []);
+  const candidates = catalog.filter(s => s.active && !taken.has(s.id) && !members.some(m => m.subjectId === s.id));
   const cycleName = (id: string) => cycles.find(c => c.id === id)?.name ?? id;
   const q = value("q").trim().toLocaleLowerCase("es"), cycle = value("cycle");
   const found = entries.filter(e => (!cycle || e.cycleId === cycle) && e.name.toLocaleLowerCase("es").includes(q));

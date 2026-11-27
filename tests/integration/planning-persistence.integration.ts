@@ -526,7 +526,7 @@ test("T16 protects previous teacher scope and serializes contested resources", a
     b4 = randomUUID(),
     b5 = randomUUID();
   const more = db.batch();
-  more.set(db.collection("classrooms").doc(room), { id: room, active: true });
+  more.set(db.collection("classrooms").doc(room), { id: room, name: "Synthetic shared room", active: true });
   for (const [g, b, start] of [
     [g4, b4, 600],
     [g5, b5, 630],

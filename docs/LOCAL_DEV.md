@@ -122,7 +122,9 @@ Con emuladores dedicados y la aplicación local en el puerto 3100 (`./node_modul
 
 **Concurrencia (T17):** en emuladores dedicados y con la app en el puerto 3100, ejecutar `node --test --test-name-pattern=T17 tests/integration/planning-persistence.integration.ts`. Comprueba exclusión por docente, grupo, aula y carga, carreras entre ediciones y cancelaciones, registro de eventos y lotes de 6 y 20 altas independientes. Los milisegundos impresos incluyen el tiempo de HTTP y emulación y no son una medición de capacidad o costo en Firebase.
 
-### Cohortes (T18, API local)
+### Cohortes (T18)
+
+En **Panel → Cohortes e historial**, selecciona una carrera y crea una cohorte. Registra materias de cuatrimestres anteriores en el historial manual. Con un ciclo activo, crea explícitamente el grupo inicial desde la ficha; el formulario abre la planificación de ese grupo. El sistema excluye las materias cursadas de las opciones para agregar.
 
 La API de `/api/cohorts` permite crear y consultar una cohorte en una carrera del ámbito del usuario. La creación no genera un grupo. Para crear el grupo inicial, pasa `cohortGroupId` de forma explícita en `POST /api/planning` con `action: "create-group"`. Debe coincidir con la carrera, modalidad y turno de la cohorte activa. Solo una solicitud puede establecer el vínculo; no se permite volver a agregar una materia del historial. La acción `replace-manual-history` reemplaza el conjunto de materias manuales y conserva toda entrada ligada a un grupo; los cambios se auditan en la misma transacción. Solo administración puede completar o archivar.
 
