@@ -618,3 +618,198 @@ test("T16 protects previous teacher scope and serializes contested resources", a
   assert.equal((await db.collection("auditEvents").where("entityId", "==", aid).get()).size, 2);
   if (created.status === 409) assert.equal((await post(draft(targetGroup, raceBlock, oldTeacher))).status, 201);
 });
+
+test("T17 assignment contention preserves results, occupancy, load and audit", async (t) => {
+  const admin = await actor("admin");
+  const post = (data: object) =>
+    fetch(base + "/api/assignments", {
+      method: "POST",
+      headers: {
+        Cookie: admin.cookie,
+        Origin: base,
+        "X-Requested-With": "XMLHttpRequest",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(data),
+    });
+  const statuses = (responses: Response[]) => responses.map((r) => r.status).sort();
+
+  async function fixture(count: number, inheritedRoom = false) {
+    const id = randomUUID(),
+      room = randomUUID(),
+      cycle = randomUUID(),
+      batch = db.batch();
+    const put = (collection: string, key: string, data: object) =>
+      batch.set(db.collection(collection).doc(key), { id: key, ...data });
+    const pattern = { modality: "sabatino", shift: "matutino", active: true };
+    put("careers", id, { name: "T17 test career", code: id, active: true });
+    put("academicCycles", cycle, {
+      name: "T17 fixture cycle",
+      code: cycle,
+      status: "draft",
+      active: false,
+      module1Dates: ["2027-02-06"],
+      module2Dates: ["2027-02-20"],
+    });
+    put("classrooms", room, { name: "T17 test room", active: true });
+    put("scheduleTemplates", id, pattern);
+    for (const [index, startMinute, module] of [
+      [0, 540, 1],
+      [1, 570, 1],
+      [2, 540, 2],
+      [3, 660, 1],
+      [4, 750, 1],
+    ]) {
+      put("scheduleBlocks", id + "-b" + index, {
+        ...pattern,
+        templateId: id,
+        dayOfWeek: 6,
+        module,
+        startMinute,
+        endMinute: startMinute + 60,
+        isCustom: false,
+      });
+    }
+    const create = (g: number, teacher: number, b: number, subject = g) => ({
+      action: "create",
+      groupId: id + "-g" + g,
+      subjectId: id + "-s" + subject,
+      teacherId: id + "-t" + teacher,
+      scheduleBlockId: id + "-b" + b,
+      assignedHoursHundredths: 100,
+    });
+    for (let i = 0; i < count; i++) {
+      const { groupId, teacherId, subjectId } = create(i, i, 0);
+      put("groups", groupId, {
+        ...pattern,
+        careerId: id,
+        name: "T17 group " + i,
+        quarter: 1,
+        status: "draft",
+        cycleId: cycle,
+        classroomId: inheritedRoom ? room : null,
+      });
+      put("teachers", teacherId, { name: "T17 teacher " + i, active: true, maxHoursHundredths: 400 });
+      put("subjects", subjectId, { careerId: id, code: "S" + i, name: "T17 subject " + i, active: true });
+      put("groupSubjects", groupId + "__" + subjectId, { groupId, subjectId, status: "active" });
+      if (i > 0) {
+        const otherGroup = create(0, i, 0, i).groupId;
+        put("groupSubjects", otherGroup + "__" + subjectId, { groupId: otherGroup, subjectId, status: "active" });
+      }
+    }
+    await batch.commit();
+    const assignments = db.collection("assignments").where("careerId", "==", id);
+    const audit = () => db.collection("auditEvents").where("after.careerId", "==", id).get();
+    const assertEvents = async (expected: string[]) => {
+      const rows = await audit();
+      assert.deepEqual(rows.docs.map((row) => row.get("eventType")).sort(), [...expected].sort());
+      for (const row of rows.docs) {
+        assert.ok((await db.collection("assignments").doc(row.get("entityId")).get()).exists);
+        assert.equal(row.get("after.id"), row.get("entityId"));
+      }
+    };
+    return { create, assignments, assertEvents };
+  }
+
+  for (const resource of ["teacher", "group", "room", "unique", "hours"] as const) {
+    await t.test("only one incompatible " + resource + " create confirms", async () => {
+      const n = resource === "room" ? 6 : 2;
+      const { create, assignments, assertEvents } = await fixture(n, resource === "room");
+      const drafts = Array.from({ length: n }, (_, i) => {
+        if (resource === "teacher") return create(i, 0, i);
+        if (resource === "group") return create(0, i, i, i);
+        if (resource === "unique") return create(0, i, 0);
+        if (resource === "hours") return { ...create(i, 0, 3 + i), assignedHoursHundredths: 300 };
+        return create(i, i, i % 2);
+      });
+      const responses = await Promise.all(drafts.map(post));
+      assert.deepEqual(statuses(responses), [201, ...Array(n - 1).fill(409)], resource);
+      const winnerIndex = responses.findIndex((r) => r.status === 201);
+      const saved = await assignments.get();
+      assert.equal(saved.size, 1);
+      assert.equal(saved.docs[0].get("status"), "active");
+      assert.equal(saved.docs[0].get("assignedHoursHundredths"), drafts[winnerIndex].assignedHoursHundredths);
+      assert.equal(saved.docs[0].get("teacherId"), drafts[winnerIndex].teacherId);
+      assert.equal(saved.docs[0].get("groupId"), drafts[winnerIndex].groupId);
+      await assertEvents(["assignment.create"]);
+    });
+  }
+
+  await t.test("incompatible concurrent edits preserve the losing row", async () => {
+    const { create, assignments, assertEvents } = await fixture(3);
+    const initial = await Promise.all([post(create(0, 0, 3)), post(create(1, 1, 4))]);
+    assert.deepEqual(statuses(initial), [201, 201]);
+    const before = await Promise.all(initial.map(async (res) => (await res.json()).assignment));
+    const edited = await Promise.all(
+      before.map((row, i) =>
+        post({
+          ...create(i, 2, i),
+          action: "update",
+          assignmentId: row.id,
+        }),
+      ),
+    );
+    assert.deepEqual(statuses(edited), [200, 409]);
+    const result = new Map((await assignments.get()).docs.map((row) => [row.id, row.data()]));
+    for (let i = 0; i < before.length; i++) {
+      if (edited[i].status === 409) assert.deepEqual(result.get(before[i].id), before[i]);
+      else assert.equal(result.get(before[i].id)?.teacherId, create(i, 2, i).teacherId);
+    }
+    assert.equal(result.size, 2);
+    await assertEvents(["assignment.create", "assignment.create", "assignment.update"]);
+  });
+
+  await t.test("cancellation racing a replacement leaves a serial outcome and one release", async () => {
+    const { create, assignments, assertEvents } = await fixture(2);
+    const initial = await post(create(0, 0, 0));
+    assert.equal(initial.status, 201);
+    const previous = (await initial.json()).assignment;
+    const cancel = { action: "cancel", groupId: previous.groupId, assignmentId: previous.id };
+    const replacement = create(1, 0, 1);
+    const [a, b, add] = await Promise.all([post(cancel), post(cancel), post(replacement)]);
+    assert.deepEqual(statuses([a, b]), [200, 409]);
+    assert.ok([201, 409].includes(add.status), "replacement: " + add.status);
+    if (add.status === 409) assert.equal((await post(replacement)).status, 201);
+    const rows = (await assignments.get()).docs;
+    assert.equal(rows.length, 2);
+    assert.equal(rows.find((row) => row.id === previous.id)?.get("status"), "cancelled");
+    const active = rows.filter((row) => row.get("status") === "active");
+    assert.equal(active.length, 1);
+    assert.equal(active[0].get("groupId"), replacement.groupId);
+    assert.equal(active[0].get("assignedHoursHundredths"), 100);
+    await assertEvents(["assignment.create", "assignment.cancel", "assignment.create"]);
+  });
+
+  await t.test("different modules can commit concurrently and report a shared date", async () => {
+    const { create, assignments, assertEvents } = await fixture(2, true);
+    const responses = await Promise.all([
+      post(create(0, 0, 0)),
+      post({
+        ...create(1, 0, 2),
+        specialDates: ["2027-02-06"],
+      }),
+    ]);
+    assert.deepEqual(statuses(responses), [201, 201]);
+    const bodies = await Promise.all(responses.map((r) => r.json()));
+    assert.equal(bodies.filter((body) => typeof body.warning === "string").length, 1);
+    assert.deepEqual((await assignments.get()).docs.map((row) => row.get("module")).sort(), [1, 2]);
+    await assertEvents(["assignment.create", "assignment.create"]);
+  });
+
+  for (const n of [6, 20]) {
+    await t.test(n + " disjoint requests all commit", async () => {
+      const { create, assignments, assertEvents } = await fixture(n);
+      const start = performance.now();
+      const responses = await Promise.all(Array.from({ length: n }, (_, i) => post(create(i, i, 0))));
+      t.diagnostic(
+        n +
+          " independent HTTP submissions finished in " +
+          Math.round(performance.now() - start) +
+          " ms (local emulator)",
+      );
+      assert.deepEqual(statuses(responses), Array(n).fill(201));
+      assert.equal((await assignments.get()).size, n);
+      await assertEvents(Array(n).fill("assignment.create"));
+    });
+  }
+});

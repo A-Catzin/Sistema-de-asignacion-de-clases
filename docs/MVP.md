@@ -26,4 +26,4 @@ En las notas de las tareas relacionadas, registrar la referencia del cambio, ent
 
 **Validación del MVP interno:** se probará principalmente en computadora y también en celular. El solicitante dará el visto bueno o comunicará los ajustes necesarios después de la junta de presentación. La junta no tiene fecha acordada y este visto bueno no autoriza el despliegue a producción.
 
-**Prueba local:** para el entorno y el recorrido de planificación de D2, ver [LOCAL_DEV](LOCAL_DEV.md#probar-la-planificación-académica-t15). El estado de cada tarea se registra en [TASKS](TASKS.md); el flujo de asignación de D3 requiere T16–T17.
+**Prueba local:** sigue [LOCAL_DEV](LOCAL_DEV.md#probar-la-planificación-académica-t15) para preparar un grupo y recorrer las asignaciones de D3. Para demostrar el aviso, usa dos bloques de módulos distintos con una fecha compartida y el mismo grupo, docente o aula; ambas asignaciones se guardan y la segunda muestra un aviso. Repite con bloques del mismo módulo y verás el rechazo. Consulta [TASKS](TASKS.md) para el estado de implementación; la aprobación del solicitante es independiente.
