@@ -16,3 +16,5 @@ Verificación: HTTP real en Firebase Emulator Suite y Vitest.
 - L1 — «Si vamos con el siguiente paso».
 
 - L2 — La primera ejecución confirmó 11/11 (10 escenarios más el contenedor); la repetición con T16 confirmó 13/13. Pasaron 39/39 de Vitest, tipos y lint. Las 6 solicitudes a la misma aula dejaron 1 asignación y 1 auditoría; las tandas disjuntas guardaron 6/6 y 20/20. La prueba parte de una implementación existente y pasó sin simular un fallo. No se ejecutó build nuevo: no hubo cambios de aplicación.
+
+- L3 — Evidencia reproducible en `1fd918c`. Evaluación nativa: riesgo medio por prueba ejecutable, `under_budget`, sin revisión requerida. No se publicó.
