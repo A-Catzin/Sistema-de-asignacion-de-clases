@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { readCycleAdvancement } from "@/application/cycles/cycle-advancement";
+import { CycleControls } from "@/features/cycles/cycle-controls";
 import { readCohort } from "@/application/cohorts/cohort-service";
 import { listCareers, listSubjects, listTeacherProfiles } from "@/application/academic/offer-service";
 import { getPlanningGroup, readDeletedGroupHistory } from "@/application/groups/planning-service";
@@ -34,6 +36,8 @@ export default async function GroupsPage({ searchParams }: { searchParams: Searc
   const { cycles, entries } = directory;
   const catalog = subjects?.subjects ?? [];
   const activeCycles = cycles.filter(c => c.active), activeRooms = rooms.classrooms.filter(r => r.active);
+  const activeCycle = activeCycles[0];
+  const cycleProgress = admin && activeCycle ? await readCycleAdvancement(actor, activeCycle.id) : null;
   const wantedHistory = value("history"), selectedId = wantedHistory || value("group");
   const selected = entries.find(e => e.id === selectedId && e.deleted === Boolean(wantedHistory));
   const detail = selected && !selected.deleted ? (await getPlanningGroup(actor, selected.id)).body : null;
@@ -57,7 +61,11 @@ export default async function GroupsPage({ searchParams }: { searchParams: Searc
     </header>
     <details className={box}><summary className="cursor-pointer font-semibold">Ciclos escolares ({cycles.length})</summary>
       {cycles.length ? <ul className="space-y-2">{cycles.map(c => <li key={c.id}><strong>{c.code} · {c.name}</strong> — {labels[c.status] ?? c.status}
-        <p className="text-sm text-muted">Módulo 1: {c.module1.join(", ") || "Sin fechas"} · Módulo 2: {c.module2.join(", ") || "Sin fechas"}</p></li>)}</ul> : <p>No hay ciclos registrados.</p>}
+        <p className="text-sm text-muted">Módulo 1: {c.module1.join(", ") || "Sin fechas"} · Módulo 2: {c.module2.join(", ") || "Sin fechas"}</p>
+        {admin && (c.status === "draft" || (c.id === activeCycle?.id && cycleProgress)) &&
+          <CycleControls cycleId={c.id} draft={c.status === "draft"}
+            pendingElsewhere={cycleProgress?.status === "pending"} initial={c.id === activeCycle?.id ? cycleProgress : null}/>}
+        </li>)}</ul> : <p>No hay ciclos registrados.</p>}
       {admin && <CommandForm action="create-cycle" label="Crear ciclo"><TextField name="code" label="Clave del ciclo"/><TextField name="name" label="Nombre del ciclo"/>
         <Select name="status" label="Estado inicial" options={[{ id: "draft", name: "Borrador" }, ...(!activeCycles.length ? [{ id: "active", name: "Activo" }] : [])]}/>
         <TextField name="module1Dates" label="Fechas del módulo 1" hint="AAAA-MM-DD, AAAA-MM-DD" required={false}/>

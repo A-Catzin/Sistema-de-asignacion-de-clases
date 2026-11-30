@@ -59,7 +59,7 @@ Los conflictos del validador SQL vigente tampoco se filtran por ciclo. Conservar
 | AC27 | F06 / actor autorizado | Crear grupo o cambiarle ciclo requiere ciclo activo; estado del ciclo y su indicador `active` no pueden divergir. | Paridad: [S11] |
 | AC28 | F08 / actor autorizado | Grupo inicial de cohorte exige cohorte activa y misma carrera/modalidad/turno; rechazar materias ya cursadas añadidas de nuevo. Cohorte sin grupo inicial no se inicializa por inferencia. | Paridad: [S12], [S13] |
 | AC29 | F08 / actor autorizado | Corrección manual de historial solo afecta entradas sin grupo; conserva histórico vinculado, exige carrera compatible y cuatrimestre anterior, deduplica y audita altas/bajas. | Paridad: [S14] |
-| AC30 | F08 / admin | Activar ciclo conserva avance de cohortes elegibles y cierre del activo anterior. Repetición, solicitudes paralelas y fallo intermedio no duplican grupo/cohorte/ciclo ni historial; comprobar creados, omitidos y pendientes. Denegar activación a no administrador. | Paridad funcional: [S12]; atomicidad/idempotencia destino: T05/T19 |
+| AC30 | F08 / admin | Activar ciclo conserva avance de cohortes elegibles y cierre del activo anterior. Repetición, solicitudes paralelas y fallo intermedio no duplican grupo/cohorte/ciclo ni historial; comprobar creados, omitidos y pendientes. Denegar activación a no administrador. | Paridad funcional: [S12]; atomicidad/idempotencia destino: verificada en emuladores y navegador en [T19](../odd/tasks/t19-activacion-ciclos.md) |
 
 ## 4. Interfaz, reportes, auditoría e inicialización
 

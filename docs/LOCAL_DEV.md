@@ -130,8 +130,12 @@ La API de `/api/cohorts` permite crear y consultar una cohorte en una carrera de
 
 Con emuladores y la app en el puerto 3100, ejecutar `node --test --test-name-pattern=T18 tests/integration/planning-persistence.integration.ts`. Usa datos sintéticos y verifica los límites de carrera y cuatrimestre, la preservación de registros vinculados y el reemplazo concurrente.
 
-### Activación y avance (T19, API local)
+### Activación y avance (T19)
+
+En **Planificación de grupos → Ciclos escolares**, administración puede crear un borrador, pulsar **Activar ciclo** y confirmar el cierre del anterior. Después pulsa **Reanudar avance**: en el recorrido inicial se procesan hasta diez cohortes por clic. Si se interrumpe o se recarga la página, vuelve a abrir el panel y reanuda; los resultados confirmados no se repiten.
+
+Si el recorrido inicial detectó pendientes, revisa el motivo de cada reintento y corrige sus datos. Después se reintenta una cohorte por clic. El resumen distingue grupos creados, cohortes completadas, omitidas, sin grupo inicial y pendientes por corregir. Coordinación puede consultar los ciclos, pero no activarlos ni avanzar una cohorte.
 
 En emuladores desechables recién iniciados, ejecuta `node --test --test-name-pattern=T19 tests/integration/planning-persistence.integration.ts`. Este recorrido modifica el ciclo activo y requiere datos iniciales limpios; ejecútalo por separado de las pruebas de planificación T15–T18. Con app y emuladores aislados se pueden indicar `PLANNING_APP_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` y `FIRESTORE_EMULATOR_HOST` (solo loopback).
 
-En la API, administración activa con `POST /api/cycle-activation` y procesa un paso con `POST /api/cycle-activation/advance`, ambos con `{ "cycleId": "…" }`. Repite el segundo para seguir donde quedó. Si termina el recorrido inicial con pendientes, corrige la causa indicada para la cohorte y vuelve a reanudar el mismo ciclo. El estado `completed` indica que no quedan pendientes bloqueantes. La pantalla de operación corresponde a A3.
+En la API, administración activa con `POST /api/cycle-activation` y procesa un paso con `POST /api/cycle-activation/advance`, ambos con `{ "cycleId": "…" }`. Repite el segundo para seguir donde quedó. Si termina el recorrido inicial con pendientes, corrige la causa indicada para la cohorte y vuelve a reanudar el mismo ciclo. El estado `completed` indica que no quedan pendientes bloqueantes.

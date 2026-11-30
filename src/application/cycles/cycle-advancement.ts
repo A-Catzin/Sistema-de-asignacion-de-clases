@@ -252,3 +252,12 @@ export async function advanceAcademicCycle(actor: Actor, raw: unknown) {
     return success(next, { ...outcome, cohortId: target.id });
   });
 }
+
+export async function readCycleAdvancement(actor: Actor, cycleId: string) {
+  if (!canManageUsersAndAdminCatalogs(actor).ok || !id.safeParse(cycleId).success) return null;
+  const row = await getAdminFirestore().collection("cycleActivationJobs").doc(cycleId).get();
+  const job = jobRecord.safeParse(row.data());
+  if (!job.success || job.data.cycleId !== cycleId) return null;
+  const { status, scanComplete, counts } = job.data;
+  return { status, scanComplete, counts };
+}

@@ -2,17 +2,17 @@
 
 ![Estado: desarrollo local](https://img.shields.io/badge/estado-desarrollo_local-blue)
 
-| Métrica | Valor al 2026-11-27 |
+| Métrica | Valor al 2026-11-30 |
 |---|---|
 | Versión documental | 1.3.0 |
 | Total de tareas | 30 |
-| Completed | 19 |
-| In Progress | 1 |
+| Completed | 20 |
+| In Progress | 0 |
 | Not Started | 10 |
-| Avance por conteo del plan completo | 19/30 = 63,3% |
-| Implementación de aplicación destino | Fases 0–3 verificadas localmente, y MVP D3 verificado en local (T16–T17); visto bueno pendiente |
+| Avance por conteo del plan completo | 20/30 = 66,7% |
+| Implementación de aplicación destino | Fases 0–4 verificadas en local; visto bueno del MVP D3 pendiente |
 
-Los entregables terminados son **Fases 0–3 completas (T00–T15)**. El porcentaje no representa esfuerzo ni funcionalidades migradas a la app Web final. Las funciones de referencia no cuentan como tareas Firebase terminadas. Se trabaja hasta terminar el proyecto completo; las fases no son entregas MVP. Se inicia con datos nuevos y reglas anteriores. Presupuesto objetivo: $0; Blaze permitido sin autorización de cargos.
+Los entregables terminados son **Fases 0–4 completas (T00–T19)**. El porcentaje no representa esfuerzo ni funcionalidades migradas a la app Web final. Las funciones de referencia no cuentan como tareas Firebase terminadas. Se trabaja hasta terminar el proyecto completo; las fases no son entregas MVP. Se inicia con datos nuevos y reglas anteriores. Presupuesto objetivo: $0; Blaze permitido sin autorización de cargos.
 
 **Estados permitidos:** `Completed`, `In Progress`, `Not Started`. Cambiar un estado requiere evidencia; estar bloqueada no significa estar en progreso. Registrar el bloqueo en Notas. Prioridades Alta/Media/Baja son propuestas y deben validarse institucionalmente.
 
@@ -71,7 +71,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 | T16 | Implementar alta, edición y cancelación de asignaciones | Alta | Completed | Dep. T15. API transaccional con auditoría y controles de carga, aula efectiva, estado, perfil y ámbito (`ce2cf9c`). El cruce por fecha compartida entre módulos avisa sin bloquear (`ae1e487`, AC15). Formulario e historial en `/grupos`, verificados con Chromium en escritorio y móvil, 2/2 HTTP T16, 39/39 unitarias, tipos, lint y build. La revisión adicional del backend no emitió aprobación; ver [bitácora](../odd/tasks/t16-asignaciones.md). |
 | T17 | Probar y endurecer exclusión concurrente | Alta | Completed | Dep. T16. [Verificación local](../odd/tasks/t17-concurrencia.md) de docente, grupo, aula, unicidad, carga, edición y cancelación simultáneas y aviso entre módulos; 6 solicitudes a una misma aula dejan una activa con un evento y 20 disjuntas se guardan con sus 20 eventos. 13/13 pruebas T16–T17 y 39/39 unitarias, tipos y lint. Sin cambios de lógica ni validación de capacidad o costo de producción. |
 | T18 | Migrar cohortes e historial | Alta | Completed | Dep. T15. API y pantalla `/cohortes`, historial manual por carrera, estados reservados a administración y grupo inicial explícito (`7cc5a48`, `48462ac`). 20/20 HTTP en emuladores limpios, 2/2 Chromium, 39/39 unitarias, tipos, lint y build. [Bitácora](../odd/tasks/t18-cohortes.md). |
-| T19 | Implementar activación y avance idempotente | Alta | In Progress | Dep. T17–T18. Repetir activación sin duplicados; recuperación de fallo parcial y límites de transacción documentados |
+| T19 | Implementar activación y avance idempotente | Alta | Completed | Dep. T17–T18. Activación atómica, avance por cohorte con recuperación, auditoría y controles exclusivos de administración en `/grupos`. Verificado: 2/2 HTTP T19 y 20/20 regresiones de planificación en emuladores aislados, 3/3 Chromium, 39/39 unitarias, tipos, lint y build. [Bitácora](../odd/tasks/t19-activacion-ciclos.md). |
 
 **Salida:** paridad de las reglas enumeradas en [PRD §5](PRD.md#5-core-features--alcance-completo-y-ampliaciones-no-comprometidas) con evidencia de servidor/persistencia, no solo validación de formulario.
 
@@ -112,7 +112,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 
 T22 puede adelantarse con responsables de captura y no requiere esperar toda la UI; no implica acceso al origen. T25 debe crecer con cada módulo, no empezar al final; el estado global seguirá pendiente hasta configurar el entorno. T27 puede prepararse antes de UAT, pero no habilita el corte por sí sola.
 
-**Siguiente acción recomendada:** demostrar [**D3**](MVP.md) con datos sintéticos y recoger la retroalimentación del solicitante. El siguiente trabajo de implementación es **T19** (activación de ciclo y avance idempotente).
+**Siguiente acción recomendada:** demostrar [**D3**](MVP.md) con datos sintéticos y recoger la retroalimentación del solicitante. El siguiente trabajo de implementación es **T20** (navegación, paneles y consulta general de horarios definidos).
 
 ## Criterio de actualización
 

@@ -229,3 +229,41 @@ test("T18 cohort workspace: correct manual history and create the initial group"
   assert.equal((await db.collection("cohorts").doc(cohortId).get()).get("status"), "archived");
   await admin.close();
 });
+
+test("T19 cycle controls: activate, reload, and resume a persisted cycle job", async t => {
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  t.after(() => browser.close());
+  const desktop = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const id = randomUUID(), code = "SIG-" + id.slice(0, 8).toUpperCase(), name = "Ciclo siguiente " + id.slice(0, 8);
+  await Promise.all([login(desktop, "admin", id), login(mobile, "coordinator", id)]);
+  const page = await desktop.newPage(), viewer = await mobile.newPage();
+  page.on("dialog", dialog => dialog.accept());
+  page.setDefaultTimeout(15000); viewer.setDefaultTimeout(15000);
+  await page.goto(base + "/grupos");
+  await page.getByText(/Ciclos escolares \(/).click();
+  const create = page.getByRole("form", { name: "Crear ciclo" });
+  await create.getByLabel("Clave del ciclo").fill(code);
+  await create.getByLabel("Nombre del ciclo").fill(name);
+  await create.getByRole("button", { name: "Crear ciclo" }).click();
+  const row = page.getByRole("listitem").filter({ hasText: code + " · " + name });
+  await row.getByRole("button", { name: "Activar ciclo" }).click();
+  await row.getByText("Avance pendiente", { exact: true }).waitFor();
+  const draft = (await db.collection("academicCycles").where("code", "==", code).get()).docs[0];
+  await viewer.goto(base + "/grupos");
+  await viewer.getByText(/Ciclos escolares \(/).click();
+  assert.equal(await viewer.getByRole("button", { name: /Activar ciclo|Reanudar avance/ }).count(), 0);
+  assert.equal(await viewer.getByText("Avance pendiente", { exact: true }).count(), 0);
+  await page.reload();
+  await page.getByText(/Ciclos escolares \(/).click();
+  await row.getByText("Avance pendiente", { exact: true }).waitFor();
+  await row.getByRole("button", { name: "Reanudar avance" }).click();
+  await row.getByText("Avance completado", { exact: true }).waitFor();
+  await page.reload();
+  await page.getByText(/Ciclos escolares \(/).click();
+  await row.getByText("Avance completado", { exact: true }).waitFor();
+  assert.equal((await db.collection("cycleActivationJobs").doc(draft.id).get()).get("status"), "completed");
+  if (process.env.PLANNING_SCREENSHOTS) {
+    await page.screenshot({ path: process.env.PLANNING_SCREENSHOTS + "/cycles-desktop.png", fullPage: true });
+  }
+});
