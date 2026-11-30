@@ -26,3 +26,5 @@ Verificación: Vitest, HTTP con emuladores aislados, tipos, lint, compilación y
 
 - L5 — Revisión A2: R4-001 confirmó una colisión entre parejas de historial. RED (HTTP 500) con clave ambigua; GREEN 2/2 tras usar un hash de la pareja sin tocar la fila anterior. Corrección `8c8a455`, revisión dirigida aprobada y acuse exacto confirmado.
 - L6 — A3 RED: no existía el botón Activar ciclo. GREEN: 3/3 recorridos Chromium; activar, recargar, reanudar y constatar resultado con el rol correcto. Captura revisada. Regresión HTTP T15–T18 20/20 en emuladores limpios, T19 2/2 por separado, Vitest 39/39, tipos, lint y build Webpack. No se publicó.
+
+- L7 — A3: commit `d103f89`. Evaluación nativa `under_budget`; no requiere una revisión adicional. Terminó el entorno aislado de pruebas.
