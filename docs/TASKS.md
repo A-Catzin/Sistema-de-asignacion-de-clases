@@ -6,13 +6,13 @@
 |---|---|
 | Versión documental | 1.3.0 |
 | Total de tareas | 30 |
-| Completed | 24 |
+| Completed | 25 |
 | In Progress | 0 |
-| Not Started | 6 |
-| Avance por conteo del plan completo | 24/30 = 80,0% |
-| Implementación de aplicación destino | Fases 0–5 y T22–T23 (datos iniciales y bootstrap controlado de administrador) verificadas en local; siguiente: T24 (ensayo de inicialización limpia) |
+| Not Started | 5 |
+| Avance por conteo del plan completo | 25/30 = 83,3% |
+| Implementación de aplicación destino | Fases 0–6 completas (T00–T24) verificadas en local; siguiente: Fase 7 (T25 consolidación de suites y calidad automatizada) |
 
-Los entregables terminados son **Fases 0–5 completas (T00–T21) y T22–T23 de Fase 6**. El porcentaje no representa esfuerzo ni funcionalidades migradas a la app Web final. Las funciones de referencia no cuentan como tareas Firebase terminadas. Se trabaja hasta terminar el proyecto completo; las fases no son entregas MVP. Se inicia con datos nuevos y reglas anteriores. Presupuesto objetivo: $0; Blaze permitido sin autorización de cargos.
+Los entregables terminados son **Fases 0–6 completas (T00–T24)**. El porcentaje no representa esfuerzo ni funcionalidades migradas a la app Web final. Las funciones de referencia no cuentan como tareas Firebase terminadas. Se trabaja hasta terminar el proyecto completo; las fases no son entregas MVP. Se inicia con datos nuevos y reglas anteriores. Presupuesto objetivo: $0; Blaze permitido sin autorización de cargos.
 
 **Estados permitidos:** `Completed`, `In Progress`, `Not Started`. Cambiar un estado requiere evidencia; estar bloqueada no significa estar en progreso. Registrar el bloqueo en Notas. Prioridades Alta/Media/Baja son propuestas y deben validarse institucionalmente.
 
@@ -90,7 +90,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 |---|---|---|---|---|
 | T22 | Definir datos iniciales nuevos | Alta | Completed | Dep. T01–T03. Especificación de inicio limpio en [INITIAL_DATA](INITIAL_DATA.md) (orden de 9 pasos, responsables `admin`/`coordinator`, volúmenes T02, prohibición de importar origen o secretos) y validador determinista de paquetes de catálogos (`src/domain/initialization/initial-data-plan.ts`). Verificado con `typecheck`, `lint`, `vitest` (53/53, incl. `tests/unit/initial-data-plan.test.ts`) y `next build`. |
 | T23 | Preparar cuentas nuevas y administrador inicial | Alta | Completed | Dep. T09, T22. Política fail-closed de token de bootstrap con comparación constante (`src/domain/initialization/bootstrap-policy.ts`), endurecimiento contra instancias con admin previo en `bootstrapInitialAdmin` (`src/application/users/provisioning.ts`), endpoint controlado `POST /api/admin/bootstrap` y procedimiento en [INITIAL_DATA](INITIAL_DATA.md). Verificado con `typecheck`, `lint`, `vitest` (55/55, incl. `tests/unit/bootstrap-policy.test.ts`), `next build` y `npm run test:bootstrap:emulator` (carrera concurrente 201/409, no repetición, auditoría sin secretos y alta de coordinador). |
-| T24 | Ensayar inicialización limpia y captura de datos | Alta | Not Started | Dep. T19, T21–T23. Fixtures sintéticos y captura autorizada de catálogos nuevos; referencias válidas, reintentos sin duplicados y reinicio de pruebas aislado. Sin migración de datos anteriores |
+| T24 | Ensayar inicialización limpia y captura de datos | Alta | Completed | Dep. T19, T21–T23. Fixtures sintéticos validados contra T22 (`src/domain/initialization/synthetic-seed.ts`) con guarda estricta solo-loopback/`demo-*`, comando idempotente `npm run seed:emulator` (`scripts/seed-emulator.ts`, con `--reset` aislado) y prueba de reintento sin duplicados (`npm run test:init:emulator`). Verificado con `typecheck`, `lint`, `vitest` (57/57, incl. `tests/unit/synthetic-seed.test.ts`), `next build` y `test:init:emulator`. |
 
 **Salida:** cuentas nuevas y catálogos iniciales coherentes con captura segura. No se requiere exportación, conciliación origen-destino, traslado de contraseñas ni convivencia con el sistema anterior.
 
@@ -112,7 +112,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 
 T22 puede adelantarse con responsables de captura y no requiere esperar toda la UI; no implica acceso al origen. T25 debe crecer con cada módulo, no empezar al final; el estado global seguirá pendiente hasta configurar el entorno. T27 puede prepararse antes de UAT, pero no habilita el corte por sí sola.
 
-**Siguiente acción recomendada:** cerrar Fase 6 con **T24** (ensayar inicialización limpia y captura de datos con fixtures sintéticos, reintentos sin duplicados y reinicio aislado).
+**Siguiente acción recomendada:** iniciar Fase 7 con **T25** (consolidar suites y calidad automatizada en un flujo reproducible y listo para CI).
 
 ## Criterio de actualización
 

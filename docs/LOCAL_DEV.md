@@ -88,6 +88,8 @@ npm run test:teachers:emulator     # integración docentes, perfiles, tope de ho
 npm run test:schedules:emulator    # integración aulas, plantillas, bloques base/personalizados, módulos 0|1|2 y auditoría contra emuladores
 npm run test:reports:emulator      # integración reportes, CSV 10 columnas, denegación 401/403 e indicadores de datos incompletos
 npm run test:bootstrap:emulator    # integración bootstrap único de administrador inicial, carrera concurrente y alta limpia de coordinador
+npm run test:init:emulator         # integración inicialización limpia e idempotencia sin duplicados (T24)
+npm run seed:emulator              # carga datos sintéticos locales en emuladores loopback (nunca producción; usar --reset para reiniciar)
 ```
 
 Para las pruebas aisladas del prototipo de integridad/ciclos (`prototypes/assignment-integrity/`), consultar [README del prototipo](../prototypes/assignment-integrity/README.md).
