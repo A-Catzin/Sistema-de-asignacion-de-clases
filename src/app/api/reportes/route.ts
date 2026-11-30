@@ -1,0 +1,35 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { getReportData } from "@/application/reports/report-service";
+import { getCurrentActorScope } from "@/lib/auth/server-scope";
+import { noStoreHeaders } from "@/lib/auth/session-cookie";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest) {
+  const scope = await getCurrentActorScope();
+  if (!scope.ok) {
+    return NextResponse.json(
+      { ok: false, reason: scope.reason, error: "No autorizado." },
+      { status: scope.status, headers: noStoreHeaders }
+    );
+  }
+
+  const groupId = request.nextUrl.searchParams.get("groupId")?.trim() || undefined;
+  const result = await getReportData(scope.actor, { groupId });
+  if (!result.ok) {
+    return NextResponse.json(
+      { ok: false, reason: result.reason, error: result.error },
+      { status: result.status, headers: noStoreHeaders }
+    );
+  }
+
+  return NextResponse.json(
+    {
+      ok: true,
+      total: result.rows.length,
+      rows: result.rows,
+      groups: result.groups
+    },
+    { status: 200, headers: noStoreHeaders }
+  );
+}

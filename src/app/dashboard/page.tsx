@@ -87,6 +87,8 @@ export default async function DashboardPage() {
               <Link href="/grupos" className="focus-ring rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft">Planificación de grupos</Link>
               <Link href="/horarios" className="focus-ring rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft">Horarios</Link>
               <Link href="/cohortes" className="focus-ring rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft">Cohortes e historial</Link>
+              <Link href="/reportes" className="focus-ring rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft">Reportes y CSV</Link>
+              <Link href="/datos-incompletos" className="focus-ring rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft">Datos incompletos</Link>
               {user.role === "admin" ? (
                 <Link
                   href="/admin"

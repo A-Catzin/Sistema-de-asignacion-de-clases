@@ -6,13 +6,13 @@
 |---|---|
 | Versión documental | 1.3.0 |
 | Total de tareas | 30 |
-| Completed | 21 |
+| Completed | 22 |
 | In Progress | 0 |
-| Not Started | 9 |
-| Avance por conteo del plan completo | 21/30 = 70% |
-| Implementación de aplicación destino | Fases 0–4 y horarios T20 verificados en local; visto bueno del MVP D3 pendiente |
+| Not Started | 8 |
+| Avance por conteo del plan completo | 22/30 = 73,3% |
+| Implementación de aplicación destino | Fases 0–5 completas (T00–T21) verificadas en local; siguiente: Fase 6 (T22 definición de datos iniciales nuevos) |
 
-Los entregables terminados son **Fases 0–4 completas (T00–T19)**. El porcentaje no representa esfuerzo ni funcionalidades migradas a la app Web final. Las funciones de referencia no cuentan como tareas Firebase terminadas. Se trabaja hasta terminar el proyecto completo; las fases no son entregas MVP. Se inicia con datos nuevos y reglas anteriores. Presupuesto objetivo: $0; Blaze permitido sin autorización de cargos.
+Los entregables terminados son **Fases 0–5 completas (T00–T21)**. El porcentaje no representa esfuerzo ni funcionalidades migradas a la app Web final. Las funciones de referencia no cuentan como tareas Firebase terminadas. Se trabaja hasta terminar el proyecto completo; las fases no son entregas MVP. Se inicia con datos nuevos y reglas anteriores. Presupuesto objetivo: $0; Blaze permitido sin autorización de cargos.
 
 **Estados permitidos:** `Completed`, `In Progress`, `Not Started`. Cambiar un estado requiere evidencia; estar bloqueada no significa estar en progreso. Registrar el bloqueo en Notas. Prioridades Alta/Media/Baja son propuestas y deben validarse institucionalmente.
 
@@ -80,7 +80,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 | ID | Tarea | Prioridad | Estado | Notas / Entregable |
 |---|---|---|---|---|
 | T20 | Adaptar navegación, paneles y horarios | Media | Completed | Dep. T16, T18–T19. `/horarios` separa consulta general de grupos definidos y consulta de trabajo por carrera y recurso. Agenda por día, clave, módulo y fechas; temas, carga, error y vacío. Verificación en emuladores: 2/2 HTTP T20, 1/1 AC31, 4/4 Chromium, 39/39 unitarias, tipos, lint y build. [Bitácora](../odd/tasks/t20-horarios.md). |
-| T21 | Migrar reportes, CSV y datos incompletos | Alta | Not Started | Dep. T20. Filtros por ámbito; paridad de conteos; autorización de endpoint; revisar escape y tratamiento seguro de contenido exportado |
+| T21 | Migrar reportes, CSV y datos incompletos | Alta | Completed | Dep. T20. Dominio puro de CSV en 10 columnas exactas con neutralización de fórmulas AC34 (`src/domain/reports/csv.ts`) e indicadores de datos incompletos AC36 (`src/domain/reports/incomplete-data.ts`), servicios de servidor estrictos por ámbito (`src/application/reports/{report-service,incomplete-data-service}.ts`), endpoints `/api/reportes`, `/api/reportes/csv` (denegación 401/403 sin revelar encabezados AC35) y `/api/datos-incompletos`, más vistas `/reportes` y `/datos-incompletos`. Verificado con `typecheck`, `lint`, `vitest` (50/50, incl. `tests/unit/reports-and-csv.test.ts`), `next build` y `npm run test:reports:emulator`. Bitácora: [T21](../odd/tasks/t21-reportes.md). |
 
 **Salida:** aceptación de recorridos reales y exportaciones consistentes; UI no presenta acceso indebido ni confirma cambios rechazados.
 
@@ -112,7 +112,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 
 T22 puede adelantarse con responsables de captura y no requiere esperar toda la UI; no implica acceso al origen. T25 debe crecer con cada módulo, no empezar al final; el estado global seguirá pendiente hasta configurar el entorno. T27 puede prepararse antes de UAT, pero no habilita el corte por sí sola.
 
-**Siguiente acción recomendada:** demostrar [**D3**](MVP.md) con datos sintéticos y recoger la retroalimentación del solicitante. El siguiente trabajo de implementación es **T21** (reportes y exportación CSV).
+**Siguiente acción recomendada:** demostrar [**D3**](MVP.md) con datos sintéticos y recoger la retroalimentación del solicitante; el siguiente bloque de implementación es **T22** (definir datos iniciales nuevos).
 
 ## Criterio de actualización
 

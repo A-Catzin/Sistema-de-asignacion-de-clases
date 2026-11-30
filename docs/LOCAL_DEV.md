@@ -70,6 +70,8 @@ En dos terminales desde la raíz:
    - `http://127.0.0.1:3000/docentes` — docentes, perfiles disponibles, coordinador responsable, tope de horas y carga activa desglosada.
    - `http://127.0.0.1:3000/aulas` — aulas, plantillas horarias por modalidad/turno y bloques base o personalizados con módulos `0|1|2`.
    - `http://127.0.0.1:3000/grupos` — planificación de grupos, materias e historial de bajas por carrera.
+   - `http://127.0.0.1:3000/reportes` — reportes de asignaciones activas con filtro por grupo y exportación CSV de 10 columnas.
+   - `http://127.0.0.1:3000/datos-incompletos` — auditoría de datos incompletos por ámbito (`docentes`, `materias`, `grupos`, `asignaciones`).
    - `http://127.0.0.1:3000/admin` — aprovisionamiento administrativo y control de cuentas (solo `admin` activo; consulta de auditoría en `/api/admin/audit`).
 
 ## Comandos de calidad y pruebas
@@ -84,6 +86,7 @@ npm run test:provisioning:emulator # integración aprovisionamiento admin, ámbi
 npm run test:academic:emulator     # integración oferta académica, requisitos, ámbito y auditoría contra emuladores
 npm run test:teachers:emulator     # integración docentes, perfiles, tope de horas, desglose AC31 y auditoría contra emuladores
 npm run test:schedules:emulator    # integración aulas, plantillas, bloques base/personalizados, módulos 0|1|2 y auditoría contra emuladores
+npm run test:reports:emulator      # integración reportes, CSV 10 columnas, denegación 401/403 e indicadores de datos incompletos
 ```
 
 Para las pruebas aisladas del prototipo de integridad/ciclos (`prototypes/assignment-integrity/`), consultar [README del prototipo](../prototypes/assignment-integrity/README.md).
