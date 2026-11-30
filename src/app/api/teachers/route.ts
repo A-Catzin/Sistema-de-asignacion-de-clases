@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { listTeachers, upsertTeacher } from "@/application/teachers/teacher-service";
-import { getCurrentActorScope, requireActiveAdmin } from "@/lib/auth/server-scope";
+import { requireActiveAdminModule, requireModuleAccess } from "@/lib/auth/server-scope";
 import { checkRequestCsrf, noStoreHeaders } from "@/lib/auth/session-cookie";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const scope = await getCurrentActorScope();
+  const scope = await requireModuleAccess("docentes");
   if (!scope.ok) {
     return NextResponse.json(
       { ok: false, reason: scope.reason, error: "No autorizado." },
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const admin = await requireActiveAdmin();
+  const admin = await requireActiveAdminModule("docentes");
   if (!admin.ok) {
     return NextResponse.json(
       { ok: false, reason: admin.reason, error: "No autorizado." },

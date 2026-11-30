@@ -4,7 +4,15 @@ export const SESSION_DURATION_MS = SESSION_DURATION_DAYS * 24 * 60 * 60 * 1000;
 export const SESSION_DURATION_SECONDS = SESSION_DURATION_DAYS * 24 * 60 * 60;
 export const MAX_ID_TOKEN_AGE_SECONDS = 300;
 
-export type UserRole = "admin" | "coordinator";
+export type UserRole = "superadmin" | "admin" | "coordinator";
+
+export function isAdminRole(role: UserRole | null | undefined): boolean {
+  return role === "admin" || role === "superadmin";
+}
+
+export function isSuperAdminRole(role: UserRole | null | undefined): boolean {
+  return role === "superadmin";
+}
 
 export type UserProfileRecord = Readonly<{
   uid: string;

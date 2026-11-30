@@ -25,6 +25,7 @@ import {
 } from "@/domain/auth/authorization-policy";
 import { queueAuditEventInTransaction } from "@/infrastructure/audit/audit-store";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import { isAdminRole } from "@/lib/auth/session-policy";
 
 export type OfferFailure = {
   ok: false;
@@ -193,7 +194,7 @@ export async function listCareers(
   const allowedSet = new Set(actor!.careerIds);
   const careers = snapshot.docs
     .map((doc) => doc.data() as Career)
-    .filter((career) => actor!.role === "admin" || allowedSet.has(career.id))
+    .filter((career) => isAdminRole(actor!.role) || allowedSet.has(career.id))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   return { ok: true, careers };
@@ -335,7 +336,7 @@ export async function listSubjects(
         requiredProfileCodes: [...new Set(reqsBySubject.get(data.id) ?? [])].sort()
       };
     })
-    .filter((subject) => actor!.role === "admin" || allowedCareers.has(subject.careerId))
+    .filter((subject) => isAdminRole(actor!.role) || allowedCareers.has(subject.careerId))
     .sort(
       (a, b) =>
         a.quarter - b.quarter || a.code.localeCompare(b.code) || a.name.localeCompare(b.name)

@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { GroupAssignments } from "@/features/assignments/group-assignments";
 import { CommandForm } from "@/features/planning/command-form";
 import { GroupFields, Hours, Select, TextField } from "@/features/planning/fields";
-import { getCurrentActorScope } from "@/lib/auth/server-scope";
+import { requireModuleAccess } from "@/lib/auth/server-scope";
+import { isAdminRole } from "@/lib/auth/session-policy";
 
 export const dynamic = "force-dynamic";
 const box = "min-w-0 space-y-4 rounded-xl border border-line bg-card p-4 sm:p-6";
@@ -21,9 +22,12 @@ const labels: Record<string, string> = { draft: "Borrador", review: "En revisió
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function GroupsPage({ searchParams }: { searchParams: Search }) {
-  const scope = await getCurrentActorScope();
-  if (!scope.ok) redirect(scope.status === 401 && scope.reason === "missing-session" ? "/login" : "/api/auth/clear");
-  const actor = scope.actor, admin = actor.role === "admin";
+  const scope = await requireModuleAccess("grupos");
+  if (!scope.ok) {
+    if (scope.status === 403 && scope.reason === "module-blocked") redirect("/dashboard?notice=module-blocked");
+    redirect(scope.status === 401 && scope.reason === "missing-session" ? "/login" : "/api/auth/clear");
+  }
+  const actor = scope.actor, admin = isAdminRole(actor.role);
   const params = await searchParams;
   const value = (key: string) => typeof params[key] === "string" ? params[key] : "";
   const careerResult = await listCareers(actor);

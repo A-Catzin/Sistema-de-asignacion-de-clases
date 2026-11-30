@@ -5,7 +5,7 @@ import { Download, FileSpreadsheet } from "lucide-react";
 import type { ReportGroupOption } from "@/application/reports/report-service";
 import { Button } from "@/components/ui/button";
 import type { ReportRow } from "@/domain/reports/csv";
-import type { UserRole } from "@/lib/auth/session-policy";
+import { isAdminRole, type UserRole } from "@/lib/auth/session-policy";
 
 export function ReportsPanel({
   actorRole,
@@ -69,7 +69,7 @@ export function ReportsPanel({
                 Asignaciones activas ({rows.length})
               </h2>
               <p className="text-xs text-muted-foreground">
-                {actorRole === "admin"
+                {isAdminRole(actorRole)
                   ? "Vista y exportación CSV global de asignaciones activas (10 columnas)."
                   : "Vista y exportación CSV limitada a los grupos de tus carreras autorizadas."}
               </p>

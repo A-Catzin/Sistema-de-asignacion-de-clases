@@ -3,15 +3,18 @@ import { redirect } from "next/navigation";
 import { FileSpreadsheet } from "lucide-react";
 import { getReportData } from "@/application/reports/report-service";
 import { ReportsPanel } from "@/features/reports/reports-panel";
-import { getCurrentActorScope } from "@/lib/auth/server-scope";
+import { requireModuleAccess } from "@/lib/auth/server-scope";
 
 export const dynamic = "force-dynamic";
 
 export default async function ReportsPage() {
-  const scope = await getCurrentActorScope();
+  const scope = await requireModuleAccess("reportes");
   if (!scope.ok) {
     if (scope.status === 401 && scope.reason === "missing-session") {
       redirect("/login");
+    }
+    if (scope.status === 403 && scope.reason === "module-blocked") {
+      redirect("/dashboard?notice=module-blocked");
     }
     redirect("/api/auth/clear");
   }

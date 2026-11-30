@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createManagedUser, listManagedUsers } from "@/application/users/provisioning";
+import { canAccessModule } from "@/domain/auth/authorization-policy";
 import { requireActiveAdmin } from "@/lib/auth/server-scope";
 import { checkRequestCsrf, noStoreHeaders } from "@/lib/auth/session-cookie";
 
@@ -11,6 +12,13 @@ export async function GET() {
     return NextResponse.json(
       { ok: false, reason: admin.reason, error: "No autorizado." },
       { status: admin.status, headers: noStoreHeaders }
+    );
+  }
+  const moduleCheck = canAccessModule(admin.actor, "admin");
+  if (!moduleCheck.ok) {
+    return NextResponse.json(
+      { ok: false, reason: moduleCheck.reason, error: "Este módulo está deshabilitado para tu cuenta." },
+      { status: 403, headers: noStoreHeaders }
     );
   }
 
@@ -39,6 +47,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { ok: false, reason: admin.reason, error: "No autorizado." },
       { status: admin.status, headers: noStoreHeaders }
+    );
+  }
+  const moduleCheck = canAccessModule(admin.actor, "admin");
+  if (!moduleCheck.ok) {
+    return NextResponse.json(
+      { ok: false, reason: moduleCheck.reason, error: "Este módulo está deshabilitado para tu cuenta." },
+      { status: 403, headers: noStoreHeaders }
     );
   }
 

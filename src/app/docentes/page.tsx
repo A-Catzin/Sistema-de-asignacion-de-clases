@@ -7,15 +7,19 @@ import {
   listTeachers
 } from "@/application/teachers/teacher-service";
 import { TeachersPanel } from "@/features/teachers/teachers-panel";
-import { getCurrentActorScope } from "@/lib/auth/server-scope";
+import { requireModuleAccess } from "@/lib/auth/server-scope";
+import { isAdminRole } from "@/lib/auth/session-policy";
 
 export const dynamic = "force-dynamic";
 
 export default async function TeachersPage() {
-  const scope = await getCurrentActorScope();
+  const scope = await requireModuleAccess("docentes");
   if (!scope.ok) {
     if (scope.status === 401 && scope.reason === "missing-session") {
       redirect("/login");
+    }
+    if (scope.status === 403 && scope.reason === "module-blocked") {
+      redirect("/dashboard?notice=module-blocked");
     }
     redirect("/api/auth/clear");
   }
@@ -23,7 +27,7 @@ export default async function TeachersPage() {
   const [teachersResult, profilesResult, coordinatorsResult] = await Promise.all([
     listTeachers(scope.actor),
     listTeacherProfiles(scope.actor),
-    scope.actor.role === "admin"
+    isAdminRole(scope.actor.role)
       ? listCoordinatorOptions(scope.actor)
       : Promise.resolve({ ok: true as const, coordinators: [] })
   ]);

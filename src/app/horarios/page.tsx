@@ -12,7 +12,7 @@ import { WEEKDAYS } from "@/domain/schedules/schedule-catalog";
 import { Select } from "@/features/planning/fields";
 import { ScheduleAgenda } from "@/features/schedules/schedule-agenda";
 import { ScheduleTheme } from "@/features/schedules/schedule-theme";
-import { getCurrentActorScope } from "@/lib/auth/server-scope";
+import { requireModuleAccess } from "@/lib/auth/server-scope";
 
 export const dynamic = "force-dynamic";
 const box = "min-w-0 space-y-3 rounded-xl border border-line bg-card p-4 sm:p-6";
@@ -30,8 +30,11 @@ export default async function SchedulesPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const scope = await getCurrentActorScope();
-  if (!scope.ok) redirect(scope.reason === "missing-session" ? "/login" : "/api/auth/clear");
+  const scope = await requireModuleAccess("horarios");
+  if (!scope.ok) {
+    if (scope.status === 403 && scope.reason === "module-blocked") redirect("/dashboard?notice=module-blocked");
+    redirect(scope.reason === "missing-session" ? "/login" : "/api/auth/clear");
+  }
   const { actor } = scope;
   const [params, theme] = await Promise.all([searchParams, cookies()]);
   const value = (key: string) => (typeof params[key] === "string" ? params[key] : "");

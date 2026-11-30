@@ -1,4 +1,5 @@
-import type { UserRole } from "@/lib/auth/session-policy";
+import { isAdminRole, isSuperAdminRole, type UserRole } from "@/lib/auth/session-policy";
+import type { AppModuleKey } from "@/domain/auth/module-access";
 
 export type GroupStatus = "draft" | "review" | "final" | "archived";
 export type Modality =
@@ -17,12 +18,14 @@ export type ActorScope = Readonly<{
   coordinatorActive?: boolean;
   careerIds: readonly string[];
   teacherIds: readonly string[];
+  blockedModules?: readonly AppModuleKey[];
 }> | null;
 
 export type AuthzRejection =
   | "unauthenticated-or-inactive"
   | "forbidden-role"
   | "forbidden-scope"
+  | "module-blocked"
   | "group-closed"
   | "invalid-modality-shift"
   | "forbidden-delete-linked-cohort";
@@ -45,16 +48,42 @@ export function assertActiveActor(actor: ActorScope): AuthzDecision {
   return ALLOW;
 }
 
+export function canAccessModule(actor: ActorScope, moduleKey: AppModuleKey): AuthzDecision {
+  const active = assertActiveActor(actor);
+  if (!active.ok) return active;
+  if (isSuperAdminRole(actor!.role)) return ALLOW;
+  if (actor!.blockedModules?.includes(moduleKey)) {
+    return deny("module-blocked");
+  }
+  return ALLOW;
+}
+
+export function canManageModuleAccess(actor: ActorScope): AuthzDecision {
+  const active = assertActiveActor(actor);
+  if (!active.ok) return active;
+  return isSuperAdminRole(actor!.role) ? ALLOW : deny("forbidden-role");
+}
+
 export function canManageUsersAndAdminCatalogs(actor: ActorScope): AuthzDecision {
   const active = assertActiveActor(actor);
   if (!active.ok) return active;
-  return actor!.role === "admin" ? ALLOW : deny("forbidden-role");
+  return isAdminRole(actor!.role) ? ALLOW : deny("forbidden-role");
+}
+
+export function canManageUserTarget(actor: ActorScope, targetRole: UserRole): AuthzDecision {
+  const active = assertActiveActor(actor);
+  if (!active.ok) return active;
+  if (isSuperAdminRole(actor!.role)) return ALLOW;
+  if (actor!.role === "admin" && targetRole !== "superadmin") {
+    return ALLOW;
+  }
+  return deny("forbidden-role");
 }
 
 export function canReadCareer(actor: ActorScope, careerId: string): AuthzDecision {
   const active = assertActiveActor(actor);
   if (!active.ok) return active;
-  if (actor!.role === "admin" || actor!.careerIds.includes(careerId)) {
+  if (isAdminRole(actor!.role) || actor!.careerIds.includes(careerId)) {
     return ALLOW;
   }
   return deny("forbidden-scope");
@@ -63,7 +92,7 @@ export function canReadCareer(actor: ActorScope, careerId: string): AuthzDecisio
 export function canReadTeacher(actor: ActorScope, teacherId: string): AuthzDecision {
   const active = assertActiveActor(actor);
   if (!active.ok) return active;
-  if (actor!.role === "admin" || actor!.teacherIds.includes(teacherId)) {
+  if (isAdminRole(actor!.role) || actor!.teacherIds.includes(teacherId)) {
     return ALLOW;
   }
   return deny("forbidden-scope");
@@ -75,7 +104,7 @@ export function canUpdateTeacher(
 ): AuthzDecision {
   const active = assertActiveActor(actor);
   if (!active.ok) return active;
-  if (actor!.role === "admin") return ALLOW;
+  if (isAdminRole(actor!.role)) return ALLOW;
   if (!actor!.teacherIds.includes(target.teacherId)) {
     return deny("forbidden-scope");
   }
@@ -110,7 +139,7 @@ export function canUseScheduleBlock(
     return deny("invalid-modality-shift");
   }
 
-  if (block.isCustom && actor!.role !== "admin" && block.createdByUid !== actor!.uid) {
+  if (block.isCustom && !isAdminRole(actor!.role) && block.createdByUid !== actor!.uid) {
     return deny("forbidden-scope");
   }
   return ALLOW;
@@ -127,7 +156,7 @@ export function canReadGroupSchedule(
   if (group.status === "final" || group.status === "archived") {
     return ALLOW;
   }
-  return actor!.role === "admin" || actor!.careerIds.includes(group.careerId)
+  return isAdminRole(actor!.role) || actor!.careerIds.includes(group.careerId)
     ? ALLOW
     : deny("forbidden-scope");
 }
@@ -152,11 +181,11 @@ export function canMutateGroup(
   if (!active.ok) return active;
 
   if (action === "delete-physical") {
-    if (actor!.role !== "admin") return deny("forbidden-role");
+    if (!isAdminRole(actor!.role)) return deny("forbidden-role");
     return target.linkedToActiveCohort ? deny("forbidden-delete-linked-cohort") : ALLOW;
   }
 
-  if (actor!.role === "admin") {
+  if (isAdminRole(actor!.role)) {
     return ALLOW;
   }
 
@@ -189,7 +218,7 @@ export function canMutateGroupSubject(
   if (target.groupStatus === "final" || target.groupStatus === "archived") {
     return deny("group-closed");
   }
-  if (actor!.role === "admin") return ALLOW;
+  if (isAdminRole(actor!.role)) return ALLOW;
   if (!actor!.careerIds.includes(target.careerId)) {
     return deny("forbidden-scope");
   }
@@ -207,12 +236,15 @@ export function canMutateAssignment(
   if (target.groupStatus === "final" || target.groupStatus === "archived") {
     return deny("group-closed");
   }
-  if (actor!.role === "admin") return ALLOW;
+  if (isAdminRole(actor!.role)) return ALLOW;
 
   if (!actor!.careerIds.includes(target.careerId)) {
     return deny("forbidden-scope");
   }
-  if ((action === "add" || action === "edit") && (!target.teacherId || !actor!.teacherIds.includes(target.teacherId))) {
+  if (
+    (action === "add" || action === "edit") &&
+    (!target.teacherId || !actor!.teacherIds.includes(target.teacherId))
+  ) {
     return deny("forbidden-scope");
   }
   return ALLOW;
@@ -226,7 +258,7 @@ export function canAccessCohort(
   const active = assertActiveActor(actor);
   if (!active.ok) return active;
 
-  if (actor!.role === "admin") return ALLOW;
+  if (isAdminRole(actor!.role)) return ALLOW;
   if (action === "complete-or-archive") return deny("forbidden-role");
   return actor!.careerIds.includes(careerId) ? ALLOW : deny("forbidden-scope");
 }

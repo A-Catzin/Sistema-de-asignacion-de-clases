@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { MODALITIES, SHIFTS } from "@/domain/schedules/schedule-catalog";
 import { CommandForm } from "@/features/planning/command-form";
 import { Select, TextField } from "@/features/planning/fields";
-import { getCurrentActorScope } from "@/lib/auth/server-scope";
+import { requireModuleAccess } from "@/lib/auth/server-scope";
+import { isAdminRole } from "@/lib/auth/session-policy";
 
 export const dynamic = "force-dynamic";
 const section = "min-w-0 space-y-4 rounded-xl border border-line bg-card p-4 sm:p-6";
@@ -23,8 +24,11 @@ export default async function CohortsPage({
 }: {
   searchParams: Promise<{ career?: string; cohort?: string }>;
 }) {
-  const scope = await getCurrentActorScope();
-  if (!scope.ok) redirect(scope.status === 401 && scope.reason === "missing-session" ? "/login" : "/api/auth/clear");
+  const scope = await requireModuleAccess("cohortes");
+  if (!scope.ok) {
+    if (scope.status === 403 && scope.reason === "module-blocked") redirect("/dashboard?notice=module-blocked");
+    redirect(scope.status === 401 && scope.reason === "missing-session" ? "/login" : "/api/auth/clear");
+  }
   const { actor } = scope;
   const params = await searchParams;
   const offered = await listCareers(actor);
@@ -46,7 +50,7 @@ export default async function CohortsPage({
   const linked = new Set(history.filter((row) => row.groupId !== null).map((row) => row.subjectId));
   const manual = new Set(history.filter((row) => row.groupId === null).map((row) => row.subjectId));
   const earlier = cohort ? subjects.filter((s) => s.quarter < cohort.currentQuarter && !linked.has(s.id)) : [];
-  const canCorrect = cohort?.status === "active" || actor.role === "admin";
+  const canCorrect = cohort?.status === "active" || isAdminRole(actor.role);
   const cycles = directory?.cycles.filter((c) => c.active) ?? [];
   return (
     <main className="mx-auto grid min-h-screen max-w-6xl content-start gap-5 px-4 py-8 sm:px-6">
@@ -208,7 +212,7 @@ export default async function CohortsPage({
                     <p className="text-sm text-muted">Para crear el grupo, necesitas una carrera y un ciclo activos.</p>
                   ))}
               </div>
-              {actor.role === "admin" && cohort.status !== "archived" && (
+              {isAdminRole(actor.role) && cohort.status !== "archived" && (
                 <div className="flex flex-wrap gap-3 border-t border-line pt-4">
                   {cohort.status === "active" && (
                     <CommandForm

@@ -90,8 +90,9 @@ Tampoco se incluye importación de producción anterior, sincronización entre s
 
 | Actor | Responsabilidad | Límite |
 |---|---|---|
-| Administrador (`admin`) | Accesos, configuración global, ciclos, catálogos y operaciones administrativas | Está sujeto a reglas y permisos por operación; no puede omitir invariantes |
-| Coordinador (`coordinator`) | Planeación de carreras y docentes autorizados, grupos, asignaciones y consultas | Cuenta y vínculos activos; ámbito de carrera/docente y condiciones de turno/modalidad aplicables |
+| Superadministrador (`superadmin`) | Todas las capacidades de `admin` más control global de módulos por rol (`admin`/`coordinator`) y excepciones por usuario específico | No puede ser editado, degradado ni desactivado por un `admin` regular; sus módulos nunca pueden bloquearse; sujeto a invariantes de negocio |
+| Administrador (`admin`) | Accesos, configuración global, ciclos, catálogos y operaciones administrativas | Sujeto a reglas, permisos por operación y política de módulos vigente; no puede crear ni modificar cuentas `superadmin` |
+| Coordinador (`coordinator`) | Planeación de carreras y docentes autorizados, grupos, asignaciones y consultas | Cuenta y vínculos activos; ámbito de carrera/docente, condiciones de turno/modalidad y política de módulos vigente |
 | Docente | Entidad académica con perfiles, carga y asignaciones | No implica cuenta de acceso ni portal independiente |
 | Persona sin sesión o con cuenta inactiva | Ninguna operación protegida | Debe recibir denegación sin exposición de datos ni mutación |
 
@@ -109,6 +110,7 @@ Los identificadores RF son propios de este SRS; F y AC conservan los identificad
 | RF-02 | Aprovisionar y asignar privilegios únicamente por operaciones administrativas autorizadas. Los metadatos enviados por una cuenta nueva no pueden conceder rol administrador. | F01; AC03 |
 | RF-03 | Verificar identidad, actividad, rol y ámbito en cada lectura o mutación protegida, incluidos endpoints y CSV. Denegar acceso directo no autorizado aunque el usuario altere la interfaz. | F02; AC02, AC04, AC35 |
 | RF-04 | Limitar al coordinador a sus carreras y docentes autorizados en grupos en `draft`/`review`; denegar vínculos ajenos e inactivos y aplicar condiciones de turno/modalidad pertinentes. Una carrera no se comparte entre coordinadores; un docente sí puede estar vinculado a más de uno sin otorgar acceso a los grupos en trabajo ni edición de otra carrera. Los grupos `final`/`archived` permiten consulta general de solo lectura de sus horarios definidos para todo usuario autenticado. | F02; AC04, AC09 |
+| RF-04b | Permitir únicamente a `superadmin` habilitar o bloquear módulos de aplicación globalmente por rol (`admin` o `coordinator`) y definir excepciones por usuario (`allow`/`block`/`inherit`). La excepción por usuario siempre prevalece sobre la configuración del rol, sin elevar privilegios de rol (`coordinator` nunca adquiere capacidades de `admin`), y se valida en servidor y UI con auditoría atómica. | F02; jerarquía `superadmin` |
 
 ### 5.2 Catálogos, docentes y recursos
 

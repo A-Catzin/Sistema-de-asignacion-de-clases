@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { upsertClassroom } from "@/application/schedules/schedule-service";
-import { requireActiveAdmin } from "@/lib/auth/server-scope";
+import { requireActiveAdminModule } from "@/lib/auth/server-scope";
 import { checkRequestCsrf, noStoreHeaders } from "@/lib/auth/session-cookie";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export async function PATCH(
     );
   }
 
-  const admin = await requireActiveAdmin();
+  const admin = await requireActiveAdminModule("aulas");
   if (!admin.ok) {
     return NextResponse.json(
       { ok: false, reason: admin.reason, error: "No autorizado." },

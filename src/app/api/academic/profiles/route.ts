@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { listTeacherProfiles, upsertTeacherProfile } from "@/application/academic/offer-service";
-import { getCurrentActorScope, requireActiveAdmin } from "@/lib/auth/server-scope";
+import { getCurrentActorScope, requireActiveAdminModule } from "@/lib/auth/server-scope";
 import { checkRequestCsrf, noStoreHeaders } from "@/lib/auth/session-cookie";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const admin = await requireActiveAdmin();
+  const admin = await requireActiveAdminModule("carreras");
   if (!admin.ok) {
     return NextResponse.json(
       { ok: false, reason: admin.reason, error: "No autorizado." },

@@ -8,7 +8,7 @@ import type {
   IncompleteIssue,
   IncompleteSeverity
 } from "@/domain/reports/incomplete-data";
-import type { UserRole } from "@/lib/auth/session-policy";
+import { isAdminRole, type UserRole } from "@/lib/auth/session-policy";
 
 const categoryLabels: Record<IncompleteCategory, string> = {
   docentes: "Docentes",
@@ -76,7 +76,7 @@ export function IncompleteDataPanel({
                 Hallazgos detectados ({visibleIssues.length})
               </h2>
               <p className="text-xs text-muted-foreground">
-                {actorRole === "admin"
+                {isAdminRole(actorRole)
                   ? "Indicadores de calidad e integridad en toda la institución."
                   : "Indicadores filtrados estrictamente a tu ámbito autorizado."}
               </p>

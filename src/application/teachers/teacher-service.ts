@@ -24,6 +24,7 @@ import {
 } from "@/domain/teachers/teacher-catalog";
 import { queueAuditEventInTransaction } from "@/infrastructure/audit/audit-store";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import { isAdminRole } from "@/lib/auth/session-policy";
 
 export type TeacherFailure = {
   ok: false;
@@ -183,7 +184,7 @@ export async function listTeachers(
   const allowedTeacherIds = new Set(actor!.teacherIds);
   const visibleTeacherDocs = teachersSnap.docs
     .map((doc) => doc.data() as StoredTeacherDoc)
-    .filter((teacher) => actor!.role === "admin" || allowedTeacherIds.has(teacher.id));
+    .filter((teacher) => isAdminRole(actor!.role) || allowedTeacherIds.has(teacher.id));
 
   if (visibleTeacherDocs.length === 0) {
     return { ok: true, teachers: [] };

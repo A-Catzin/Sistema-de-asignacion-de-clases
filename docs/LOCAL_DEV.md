@@ -72,7 +72,12 @@ En dos terminales desde la raíz:
    - `http://127.0.0.1:3000/grupos` — planificación de grupos, materias e historial de bajas por carrera.
    - `http://127.0.0.1:3000/reportes` — reportes de asignaciones activas con filtro por grupo y exportación CSV de 10 columnas.
    - `http://127.0.0.1:3000/datos-incompletos` — auditoría de datos incompletos por ámbito (`docentes`, `materias`, `grupos`, `asignaciones`).
-   - `http://127.0.0.1:3000/admin` — aprovisionamiento administrativo y control de cuentas (solo `admin` activo; consulta de auditoría en `/api/admin/audit`).
+   - `http://127.0.0.1:3000/admin` — aprovisionamiento administrativo, control de cuentas (`admin` / `superadmin`) y control de acceso a módulos por rol y por usuario (`superadmin` únicamente; auditoría en `/api/admin/audit`).
+
+   Con `npm run seed:emulator` se crean cuentas sintéticas locales (`DemoLocal123!`):
+   - `superadmin@demo.local` (`superadmin`)
+   - `admin@demo.local` (`admin`)
+   - `coord.sistemas@demo.local` y `coord.derecho@demo.local` (`coordinator`)
 
 ## Comandos de calidad y pruebas
 
@@ -89,6 +94,7 @@ npm run test:schedules:emulator    # integración aulas, plantillas, bloques bas
 npm run test:reports:emulator      # integración reportes, CSV 10 columnas, denegación 401/403 e indicadores de datos incompletos
 npm run test:bootstrap:emulator    # integración bootstrap único de administrador inicial, carrera concurrente y alta limpia de coordinador
 npm run test:init:emulator         # integración inicialización limpia e idempotencia sin duplicados (T24)
+npm run test:modules:emulator      # integración jerarquía superadmin, bloqueo de módulos por rol, excepción por usuario y auditoría
 npm run seed:emulator              # carga datos sintéticos locales en emuladores loopback (nunca producción; usar --reset para reiniciar)
 ```
 

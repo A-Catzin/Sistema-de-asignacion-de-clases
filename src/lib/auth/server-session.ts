@@ -16,7 +16,7 @@ import {
 const userProfileSchema = z.object({
   email: z.string().min(1),
   displayName: z.string().min(1),
-  role: z.enum(["admin", "coordinator"]),
+  role: z.enum(["superadmin", "admin", "coordinator"]),
   active: z.boolean(),
   coordinatorActive: z.boolean().optional(),
   privilegesUpdatedAtMs: z.number().optional(),

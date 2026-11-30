@@ -14,7 +14,7 @@ import {
   type ScheduleBlock,
   type ScheduleTemplate
 } from "@/domain/schedules/schedule-catalog";
-import type { UserRole } from "@/lib/auth/session-policy";
+import { isAdminRole, type UserRole } from "@/lib/auth/session-policy";
 
 export function ScheduleResourcesPanel({
   actorUid,
@@ -40,7 +40,7 @@ export function ScheduleResourcesPanel({
   const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const isAdmin = actorRole === "admin";
+  const isAdmin = isAdminRole(actorRole);
   const templateById = new Map(templates.map((tpl) => [tpl.id, tpl]));
   const selectedFormTemplate = templateById.get(blockFormTemplateId) ?? null;
   const formUsesModules = selectedFormTemplate

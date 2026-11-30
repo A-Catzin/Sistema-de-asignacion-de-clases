@@ -3,8 +3,9 @@ import {
   updateSubjectDefaultHours,
   upsertSubjectWithRequirements
 } from "@/application/academic/offer-service";
-import { getCurrentActorScope } from "@/lib/auth/server-scope";
+import { requireModuleAccess } from "@/lib/auth/server-scope";
 import { checkRequestCsrf, noStoreHeaders } from "@/lib/auth/session-cookie";
+import { isAdminRole } from "@/lib/auth/session-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export async function PATCH(
     );
   }
 
-  const scope = await getCurrentActorScope();
+  const scope = await requireModuleAccess("carreras");
   if (!scope.ok) {
     return NextResponse.json(
       { ok: false, reason: scope.reason, error: "No autorizado." },
@@ -61,7 +62,7 @@ export async function PATCH(
   const { id } = await context.params;
   const correlationId = request.headers.get("x-correlation-id") ?? undefined;
 
-  if (scope.actor.role !== "admin" && touchesGeneralFields) {
+  if (!isAdminRole(scope.actor.role) && touchesGeneralFields) {
     return NextResponse.json(
       {
         ok: false,
@@ -73,7 +74,7 @@ export async function PATCH(
   }
 
   const result =
-    scope.actor.role === "admin" && touchesGeneralFields
+    isAdminRole(scope.actor.role) && touchesGeneralFields
       ? await upsertSubjectWithRequirements(scope.actor, { ...bodyObj, id }, correlationId)
       : await updateSubjectDefaultHours(scope.actor, id, bodyObj, correlationId);
 

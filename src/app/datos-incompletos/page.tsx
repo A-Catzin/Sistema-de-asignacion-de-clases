@@ -3,15 +3,18 @@ import { redirect } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import { getIncompleteData } from "@/application/reports/incomplete-data-service";
 import { IncompleteDataPanel } from "@/features/reports/incomplete-data-panel";
-import { getCurrentActorScope } from "@/lib/auth/server-scope";
+import { requireModuleAccess } from "@/lib/auth/server-scope";
 
 export const dynamic = "force-dynamic";
 
 export default async function IncompleteDataPage() {
-  const scope = await getCurrentActorScope();
+  const scope = await requireModuleAccess("datos_incompletos");
   if (!scope.ok) {
     if (scope.status === 401 && scope.reason === "missing-session") {
       redirect("/login");
+    }
+    if (scope.status === 403 && scope.reason === "module-blocked") {
+      redirect("/dashboard?notice=module-blocked");
     }
     redirect("/api/auth/clear");
   }

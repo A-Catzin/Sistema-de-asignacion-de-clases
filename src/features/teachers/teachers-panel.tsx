@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { hundredthsToHours, type TeacherProfile } from "@/domain/academic/academic-offer";
 import type { TeacherSummary } from "@/domain/teachers/teacher-catalog";
-import type { UserRole } from "@/lib/auth/session-policy";
+import { isAdminRole, type UserRole } from "@/lib/auth/session-policy";
 
 function TeacherOperationalRow({
   teacher,
@@ -292,7 +292,7 @@ export function TeachersPanel({
   const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const isAdmin = actorRole === "admin";
+  const isAdmin = isAdminRole(actorRole);
 
   async function refreshTeachers(message?: string) {
     const res = await fetch("/api/teachers", { cache: "no-store" });

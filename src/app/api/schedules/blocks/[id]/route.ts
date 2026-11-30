@@ -3,8 +3,9 @@ import {
   setScheduleBlockActive,
   upsertBaseScheduleBlock
 } from "@/application/schedules/schedule-service";
-import { getCurrentActorScope } from "@/lib/auth/server-scope";
+import { requireModuleAccess } from "@/lib/auth/server-scope";
 import { checkRequestCsrf, noStoreHeaders } from "@/lib/auth/session-cookie";
+import { isAdminRole } from "@/lib/auth/session-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export async function PATCH(
     );
   }
 
-  const scope = await getCurrentActorScope();
+  const scope = await requireModuleAccess("aulas");
   if (!scope.ok) {
     return NextResponse.json(
       { ok: false, reason: scope.reason, error: "No autorizado." },
@@ -61,7 +62,7 @@ export async function PATCH(
   const correlationId = request.headers.get("x-correlation-id") ?? undefined;
 
   if (touchesFullFields) {
-    if (scope.actor.role !== "admin") {
+    if (!isAdminRole(scope.actor.role)) {
       return NextResponse.json(
         {
           ok: false,

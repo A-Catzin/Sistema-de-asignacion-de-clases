@@ -117,7 +117,7 @@ test("T23: controlled initial admin bootstrap, non-repeatability under race, no 
     ok: true;
     user: { uid: string; email: string; role: string; active: boolean };
   };
-  assert.equal(winnerPayload.user.role, "admin");
+  assert.equal(winnerPayload.user.role, "superadmin");
   assert.equal(winnerPayload.user.active, true);
 
   // 3. Subsequent repeat attempt with valid token is always rejected (409) — cannot escalate privileges.

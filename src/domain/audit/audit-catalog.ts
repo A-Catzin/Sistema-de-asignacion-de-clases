@@ -5,6 +5,8 @@ export type AuditEventType =
   | "user.update"
   | "user.bootstrap"
   | "coordinator.scope.replace"
+  | "module_access.role.update"
+  | "module_access.user.update"
   | "career.upsert"
   | "subject.upsert"
   | "subject.requirements.replace"
@@ -35,6 +37,7 @@ export type AuditEventType =
 export const AUDIT_ENTITY_TYPES = [
   "user_profile",
   "coordinator_scope",
+  "module_access",
   "career",
   "subject",
   "teacher_profile",

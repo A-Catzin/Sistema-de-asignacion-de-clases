@@ -6,6 +6,7 @@ import { z } from "zod";
 import { buildAuditRecord, type AuditEventType } from "@/domain/audit/audit-catalog";
 import { canAccessCohort, validateModalityShift, type ActorScope } from "@/domain/auth/authorization-policy";
 import { queueAuditEventInTransaction } from "@/infrastructure/audit/audit-store";
+import { isAdminRole } from "@/lib/auth/session-policy";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
 
 const id = z.string().regex(/^[a-z\d][a-z\d_-]{0,119}$/i);
@@ -135,7 +136,7 @@ export async function mutateCohort(actor: Actor, raw: unknown) {
       );
       return success(200, { cohort: next });
     }
-    if (!canAccessCohort(actor, "read", cohort.careerId).ok || (cohort.status !== "active" && actor.role !== "admin"))
+    if (!canAccessCohort(actor, "read", cohort.careerId).ok || (cohort.status !== "active" && !isAdminRole(actor.role)))
       return forbidden();
 
     const history = await loadHistory(tx, ref.id);

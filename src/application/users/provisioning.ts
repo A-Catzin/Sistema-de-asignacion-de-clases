@@ -3,7 +3,11 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { buildAuditRecord } from "@/domain/audit/audit-catalog";
-import { canManageUsersAndAdminCatalogs, type ActorScope } from "@/domain/auth/authorization-policy";
+import {
+  canManageUsersAndAdminCatalogs,
+  canManageUserTarget,
+  type ActorScope
+} from "@/domain/auth/authorization-policy";
 import { queueAuditEventInBatch } from "@/infrastructure/audit/audit-store";
 import { getAdminAuth, getAdminFirestore } from "@/infrastructure/firebase/admin";
 import type { UserRole } from "@/lib/auth/session-policy";
@@ -16,7 +20,7 @@ export const createManagedUserSchema = z.object({
     .trim()
     .min(2, "El nombre debe tener al menos 2 caracteres.")
     .max(160, "El nombre no puede superar 160 caracteres."),
-  role: z.enum(["admin", "coordinator"]),
+  role: z.enum(["superadmin", "admin", "coordinator"]),
   active: z.boolean().default(true)
 });
 
@@ -27,7 +31,7 @@ export const updateManagedUserSchema = z.object({
     .trim()
     .min(2, "El nombre debe tener al menos 2 caracteres.")
     .max(160, "El nombre no puede superar 160 caracteres."),
-  role: z.enum(["admin", "coordinator"]),
+  role: z.enum(["superadmin", "admin", "coordinator"]),
   active: z.boolean(),
   password: z
     .string()
@@ -234,7 +238,12 @@ export async function listManagedUsers(
   const users: ManagedUserSummary[] = profilesSnap.docs
     .map((doc) => {
       const data = doc.data();
-      const role: UserRole = data.role === "admin" ? "admin" : "coordinator";
+      const role: UserRole =
+        data.role === "superadmin"
+          ? "superadmin"
+          : data.role === "admin"
+            ? "admin"
+            : "coordinator";
       return {
         uid: doc.id,
         email: String(data.email ?? ""),
@@ -269,6 +278,9 @@ export async function createManagedUser(
     };
   }
 
+  const targetAuthz = canManageUserTarget(actor, parsed.data.role);
+  if (!targetAuthz.ok) return authzFailure(targetAuthz.reason);
+
   return createAuthAndProfileRecord(parsed.data, {
     correlationId,
     actor: { uid: actor!.uid, role: actor!.role },
@@ -295,7 +307,7 @@ export async function updateManagedUser(
     };
   }
 
-  if (targetUid === actor!.uid && (!parsed.data.active || parsed.data.role !== "admin")) {
+  if (targetUid === actor!.uid && (!parsed.data.active || parsed.data.role !== actor!.role)) {
     return {
       ok: false,
       status: 400,
@@ -303,6 +315,9 @@ export async function updateManagedUser(
       error: "No puedes desactivar ni quitar privilegios a tu propia cuenta de administrador."
     };
   }
+
+  const nextRoleAuthz = canManageUserTarget(actor, parsed.data.role);
+  if (!nextRoleAuthz.ok) return authzFailure(nextRoleAuthz.reason);
 
   const db = getAdminFirestore();
   const adminAuth = getAdminAuth();
@@ -324,6 +339,8 @@ export async function updateManagedUser(
   }
 
   const previousProfile = previousProfileSnap.data()!;
+  const prevRoleAuthz = canManageUserTarget(actor, previousProfile.role as UserRole);
+  if (!prevRoleAuthz.ok) return authzFailure(prevRoleAuthz.reason);
   const privilegesChanged =
     previousProfile.role !== parsed.data.role ||
     previousProfile.active !== parsed.data.active ||
@@ -590,7 +607,7 @@ export async function bootstrapInitialAdmin(
 
   const existingAdminSnap = await db
     .collection("userProfiles")
-    .where("role", "==", "admin")
+    .where("role", "in", ["superadmin", "admin"])
     .limit(1)
     .get();
   if (!existingAdminSnap.empty) {
@@ -610,7 +627,7 @@ export async function bootstrapInitialAdmin(
   const result = await createAuthAndProfileRecord(
     {
       ...parsed.data,
-      role: "admin",
+      role: "superadmin",
       active: true
     },
     {

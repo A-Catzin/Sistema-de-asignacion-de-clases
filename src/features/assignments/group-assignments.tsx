@@ -1,6 +1,7 @@
 import { listGroupAssignments } from "@/application/assignments/assignment-service";
 import { listScheduleBlocks, listScheduleTemplates } from "@/application/schedules/schedule-service";
 import { Input } from "@/components/ui/input";
+import { isAdminRole } from "@/lib/auth/session-policy";
 import {
   canMutateAssignment,
   type ActorScope,
@@ -41,7 +42,7 @@ function slotLabel(slot: { dayOfWeek: number; startMinute: number; endMinute: nu
 async function teacherOptions(actor: NonNullable<ActorScope>) {
   const teachers = getAdminFirestore().collection("teachers");
   const docs =
-    actor.role === "admin"
+    isAdminRole(actor.role)
       ? (await teachers.where("active", "==", true).get()).docs
       : await Promise.all(actor.teacherIds.map((id) => teachers.doc(id).get()));
   return docs
@@ -185,7 +186,7 @@ export async function GroupAssignments({
         <ul className="divide-y divide-line">
           {rows.map((row) => {
             const active = row.status === "active";
-            const scope = canManage && (actor.role === "admin" || actor.teacherIds.includes(row.teacherId));
+            const scope = canManage && (isAdminRole(actor.role) || actor.teacherIds.includes(row.teacherId));
             const current: Defaults = {
               subjectId: row.subjectId,
               teacherId: row.teacherId,

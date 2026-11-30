@@ -17,6 +17,7 @@
     "test:reports:emulator": "node tests/integration/reports-and-incomplete.integration.ts",
     "test:bootstrap:emulator": "node tests/integration/bootstrap-and-accounts.integration.ts",
     "test:init:emulator": "node tests/integration/clean-initialization.integration.ts",
+    "test:modules:emulator": "node tests/integration/superadmin-modules.integration.ts",
     "seed:emulator": "node scripts/seed-emulator.ts",
     "emulators:start": "firebase emulators:start --only auth,firestore --project demo-sistema-asignacion"
   },

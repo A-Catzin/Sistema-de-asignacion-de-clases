@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { AUDIT_ENTITY_TYPES, type AuditEntityType } from "@/domain/audit/audit-catalog";
+import { canAccessModule } from "@/domain/auth/authorization-policy";
 import { listAuditEventsForAdmin } from "@/infrastructure/audit/audit-store";
 import { requireActiveAdmin } from "@/lib/auth/server-scope";
 import { noStoreHeaders } from "@/lib/auth/session-cookie";
@@ -14,6 +15,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       { ok: false, reason: admin.reason, error: "No autorizado." },
       { status: admin.status, headers: noStoreHeaders }
+    );
+  }
+  const moduleCheck = canAccessModule(admin.actor, "admin");
+  if (!moduleCheck.ok) {
+    return NextResponse.json(
+      { ok: false, reason: moduleCheck.reason, error: "Este módulo está deshabilitado para tu cuenta." },
+      { status: 403, headers: noStoreHeaders }
     );
   }
 

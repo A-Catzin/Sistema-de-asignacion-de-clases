@@ -6,13 +6,16 @@ import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ManagedUserSummary } from "@/application/users/provisioning";
+import type { UserRole } from "@/lib/auth/session-policy";
 
 export function UserManagementPanel({
   initialUsers,
-  currentAdminUid
+  currentAdminUid,
+  currentActorRole
 }: Readonly<{
   initialUsers: readonly ManagedUserSummary[];
   currentAdminUid: string;
+  currentActorRole: UserRole;
 }>) {
   const router = useRouter();
   const [users, setUsers] = useState<ManagedUserSummary[]>([...initialUsers]);
@@ -99,6 +102,9 @@ export function UserManagementPanel({
             >
               <option value="coordinator">Coordinador</option>
               <option value="admin">Administrador</option>
+              {currentActorRole === "superadmin" ? (
+                <option value="superadmin">Superadministrador</option>
+              ) : null}
             </select>
           </label>
           <div className="sm:col-span-2">
@@ -139,12 +145,18 @@ export function UserManagementPanel({
             <tbody>
               {users.map((user) => {
                 const isSelf = user.uid === currentAdminUid;
+                const lockedSuperAdmin =
+                  user.role === "superadmin" && currentActorRole !== "superadmin";
                 return (
                   <tr key={user.uid} className="border-b border-line-subtle last:border-b-0">
                     <td className="py-3 pr-4 font-medium text-ink">{user.displayName}</td>
                     <td className="py-3 pr-4 font-mono text-xs text-muted">{user.email}</td>
                     <td className="py-3 pr-4">
-                      {user.role === "admin" ? "Administrador" : "Coordinador"}
+                      {user.role === "superadmin"
+                        ? "Superadministrador"
+                        : user.role === "admin"
+                          ? "Administrador"
+                          : "Coordinador"}
                     </td>
                     <td className="py-3 pr-4">
                       <span
@@ -160,7 +172,7 @@ export function UserManagementPanel({
                     <td className="py-3">
                       <Button
                         variant="secondary"
-                        disabled={isPending || isSelf}
+                        disabled={isPending || isSelf || lockedSuperAdmin}
                         onClick={() => {
                           setFeedback(null);
                           startTransition(async () => {

@@ -18,6 +18,7 @@ import {
 } from "@/domain/reports/incomplete-data";
 import { type ScheduleModule } from "@/domain/schedules/schedule-catalog";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import { isAdminRole } from "@/lib/auth/session-policy";
 
 export type IncompleteDataFailure = {
   ok: false;
@@ -66,7 +67,7 @@ export async function getIncompleteData(
     db.collection("coordinators").get()
   ]);
 
-  const isAdmin = actor!.role === "admin";
+  const isAdmin = isAdminRole(actor!.role);
   const allowedCareerIds = new Set(actor!.careerIds);
   const allowedTeacherIds = new Set(actor!.teacherIds);
 

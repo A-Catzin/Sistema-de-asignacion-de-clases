@@ -4,8 +4,9 @@ import {
   upsertTeacher
 } from "@/application/teachers/teacher-service";
 import { canUpdateTeacher } from "@/domain/auth/authorization-policy";
-import { getCurrentActorScope } from "@/lib/auth/server-scope";
+import { requireModuleAccess } from "@/lib/auth/server-scope";
 import { checkRequestCsrf, noStoreHeaders } from "@/lib/auth/session-cookie";
+import { isAdminRole } from "@/lib/auth/session-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export async function PATCH(
     );
   }
 
-  const scope = await getCurrentActorScope();
+  const scope = await requireModuleAccess("docentes");
   if (!scope.ok) {
     return NextResponse.json(
       { ok: false, reason: scope.reason, error: "No autorizado." },
@@ -73,7 +74,7 @@ export async function PATCH(
 
   const correlationId = request.headers.get("x-correlation-id") ?? undefined;
   const result =
-    scope.actor.role === "admin" && changesGeneralFields
+    isAdminRole(scope.actor.role) && changesGeneralFields
       ? await upsertTeacher(scope.actor, { ...bodyObj, id }, correlationId)
       : await updateTeacherOperationalFields(scope.actor, id, bodyObj, correlationId);
 

@@ -7,15 +7,18 @@ import {
   listTeacherProfiles
 } from "@/application/academic/offer-service";
 import { AcademicOfferPanel } from "@/features/academic/academic-offer-panel";
-import { getCurrentActorScope } from "@/lib/auth/server-scope";
+import { requireModuleAccess } from "@/lib/auth/server-scope";
 
 export const dynamic = "force-dynamic";
 
 export default async function AcademicOfferPage() {
-  const scope = await getCurrentActorScope();
+  const scope = await requireModuleAccess("carreras");
   if (!scope.ok) {
     if (scope.status === 401 && scope.reason === "missing-session") {
       redirect("/login");
+    }
+    if (scope.status === 403 && scope.reason === "module-blocked") {
+      redirect("/dashboard?notice=module-blocked");
     }
     redirect("/api/auth/clear");
   }

@@ -11,7 +11,7 @@ import {
   type SubjectWithRequirements,
   type TeacherProfile
 } from "@/domain/academic/academic-offer";
-import type { UserRole } from "@/lib/auth/session-policy";
+import { isAdminRole, type UserRole } from "@/lib/auth/session-policy";
 
 export function AcademicOfferPanel({
   actorRole,
@@ -33,7 +33,7 @@ export function AcademicOfferPanel({
   const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const isAdmin = actorRole === "admin";
+  const isAdmin = isAdminRole(actorRole);
   const careerNameMap = new Map(careers.map((career) => [career.id, career.name]));
 
   const visibleSubjects =

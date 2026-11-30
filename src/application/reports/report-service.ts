@@ -11,6 +11,7 @@ import {
   WEEKDAYS
 } from "@/domain/schedules/schedule-catalog";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import { isAdminRole } from "@/lib/auth/session-policy";
 
 export type ReportGroupOption = Readonly<{
   id: string;
@@ -155,7 +156,7 @@ export async function getReportData(
       const data = doc.data();
       const careerId = String(data.careerId ?? "");
       const status = String(data.status ?? "");
-      if (actor!.role !== "admin" && !allowedCareers.has(careerId)) {
+      if (!isAdminRole(actor!.role) && !allowedCareers.has(careerId)) {
         return null;
       }
       if (status === "archived") {
@@ -179,7 +180,7 @@ export async function getReportData(
       const group = groupMap.get(groupId);
       if (!group) return false;
       const careerId = String(group.careerId ?? "");
-      return actor!.role === "admin" || allowedCareers.has(careerId);
+      return isAdminRole(actor!.role) || allowedCareers.has(careerId);
     })
     .sort((a, b) => {
       const leftCreated = String(a.data.createdAtIso ?? "");

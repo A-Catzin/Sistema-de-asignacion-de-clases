@@ -5,6 +5,7 @@ import { getFirestore } from "firebase-admin/firestore";
 const LOOPBACK_PATTERN = /^(?:127\.0\.0\.1|localhost|\[::1\]):[1-9]\d{0,4}$/;
 
 const LOCAL_DEMO_PASSWORD = process.env.LOCAL_DEMO_PASSWORD ?? "DemoLocal123!";
+const LOCAL_DEMO_SUPERADMIN_EMAIL = "superadmin@demo.local";
 const LOCAL_DEMO_ADMIN_EMAIL = "admin@demo.local";
 
 function normalizeTextKey(value: string): string {
@@ -106,14 +107,32 @@ async function main() {
     }
   }
 
-  // 1. Initial admin account + one-time bootstrap lock.
-  const adminUid = await ensureAuthUser(
-    auth,
-    LOCAL_DEMO_ADMIN_EMAIL,
-    "Administrador Demo",
-    LOCAL_DEMO_PASSWORD
-  );
+  // 1. Initial superadmin + admin accounts + one-time bootstrap lock.
+  const [superAdminUid, adminUid] = await Promise.all([
+    ensureAuthUser(
+      auth,
+      LOCAL_DEMO_SUPERADMIN_EMAIL,
+      "Superadministrador Demo",
+      LOCAL_DEMO_PASSWORD
+    ),
+    ensureAuthUser(
+      auth,
+      LOCAL_DEMO_ADMIN_EMAIL,
+      "Administrador Demo",
+      LOCAL_DEMO_PASSWORD
+    )
+  ]);
   await Promise.all([
+    db.collection("userProfiles").doc(superAdminUid).set({
+      email: LOCAL_DEMO_SUPERADMIN_EMAIL,
+      displayName: "Superadministrador Demo",
+      role: "superadmin",
+      active: true,
+      coordinatorActive: false,
+      privilegesUpdatedAtMs: 0,
+      createdAtIso: nowIso,
+      updatedAtIso: nowIso
+    }),
     db.collection("userProfiles").doc(adminUid).set({
       email: LOCAL_DEMO_ADMIN_EMAIL,
       displayName: "Administrador Demo",
@@ -126,7 +145,7 @@ async function main() {
     }),
     db.collection("systemBootstrap").doc("initialAdmin").set({
       status: "completed",
-      adminUid,
+      adminUid: superAdminUid,
       completedAtIso: nowIso
     })
   ]);
@@ -633,6 +652,7 @@ async function main() {
       {
         ok: true,
         projectId: env.projectId,
+        superAdminEmail: LOCAL_DEMO_SUPERADMIN_EMAIL,
         adminEmail: LOCAL_DEMO_ADMIN_EMAIL,
         coordinatorEmails: coordinators.map((c) => c.email),
         password: LOCAL_DEMO_PASSWORD

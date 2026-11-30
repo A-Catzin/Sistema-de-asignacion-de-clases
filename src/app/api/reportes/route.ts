@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getReportData } from "@/application/reports/report-service";
-import { getCurrentActorScope } from "@/lib/auth/server-scope";
+import { requireModuleAccess } from "@/lib/auth/server-scope";
 import { noStoreHeaders } from "@/lib/auth/session-cookie";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const scope = await getCurrentActorScope();
+  const scope = await requireModuleAccess("reportes");
   if (!scope.ok) {
     return NextResponse.json(
       { ok: false, reason: scope.reason, error: "No autorizado." },

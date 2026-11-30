@@ -27,6 +27,7 @@ import {
 } from "@/domain/schedules/schedule-catalog";
 import { queueAuditEventInTransaction } from "@/infrastructure/audit/audit-store";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import { isAdminRole } from "@/lib/auth/session-policy";
 
 export type ScheduleFailure = {
   ok: false;
@@ -418,7 +419,7 @@ export async function listScheduleBlocks(
     .map((doc) => doc.data() as ScheduleBlock)
     .filter((block) => {
       if (!includeInactive && !block.active) return false;
-      if (block.isCustom && actor!.role !== "admin" && block.createdByUid !== actor!.uid) {
+      if (block.isCustom && !isAdminRole(actor!.role) && block.createdByUid !== actor!.uid) {
         return false;
       }
       return true;
@@ -838,7 +839,7 @@ export async function setScheduleBlockActive(
     }
 
     const previous = blockSnap.data() as ScheduleBlock;
-    if (actor!.role !== "admin") {
+    if (!isAdminRole(actor!.role)) {
       if (!previous.isCustom) {
         return {
           ok: false as const,

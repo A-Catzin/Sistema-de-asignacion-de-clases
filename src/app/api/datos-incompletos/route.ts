@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { getIncompleteData } from "@/application/reports/incomplete-data-service";
-import { getCurrentActorScope } from "@/lib/auth/server-scope";
+import { requireModuleAccess } from "@/lib/auth/server-scope";
 import { noStoreHeaders } from "@/lib/auth/session-cookie";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const scope = await getCurrentActorScope();
+  const scope = await requireModuleAccess("datos_incompletos");
   if (!scope.ok) {
     return NextResponse.json(
       { ok: false, reason: scope.reason, error: "No autorizado." },

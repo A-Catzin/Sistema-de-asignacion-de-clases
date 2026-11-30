@@ -2,10 +2,18 @@ import "server-only";
 
 import {
   assertActiveActor,
+  canAccessModule,
+  canManageModuleAccess,
   canManageUsersAndAdminCatalogs,
   type ActorScope,
   type AuthzRejection
 } from "@/domain/auth/authorization-policy";
+import {
+  computeBlockedModules,
+  normalizeModuleAccessPolicy,
+  normalizeUserModuleOverrides,
+  type AppModuleKey
+} from "@/domain/auth/module-access";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
 import { getCurrentServerSession } from "@/lib/auth/server-session";
 import type { SessionFailureReason } from "@/lib/auth/session-policy";
@@ -17,7 +25,10 @@ export type ActorScopeResult =
 
 export async function loadActorScopeForUid(uid: string): Promise<ActorScope> {
   const db = getAdminFirestore();
-  const profileSnap = await db.collection("userProfiles").doc(uid).get();
+  const [profileSnap, modulePolicySnap] = await Promise.all([
+    db.collection("userProfiles").doc(uid).get(),
+    db.collection("systemConfig").doc("moduleAccess").get()
+  ]);
   if (!profileSnap.exists) {
     return null;
   }
@@ -26,17 +37,21 @@ export async function loadActorScopeForUid(uid: string): Promise<ActorScope> {
     role?: unknown;
     active?: unknown;
     coordinatorActive?: unknown;
+    moduleOverrides?: unknown;
   };
   const active = profile.active === true;
+  const policy = normalizeModuleAccessPolicy(modulePolicySnap.exists ? modulePolicySnap.data() : null);
+  const overrides = normalizeUserModuleOverrides(profile.moduleOverrides);
 
-  if (profile.role === "admin") {
+  if (profile.role === "superadmin" || profile.role === "admin") {
     return {
       uid,
       active,
-      role: "admin",
+      role: profile.role,
       coordinatorId: null,
       careerIds: [],
-      teacherIds: []
+      teacherIds: [],
+      blockedModules: computeBlockedModules(profile.role, policy, overrides)
     };
   }
 
@@ -77,7 +92,8 @@ export async function loadActorScopeForUid(uid: string): Promise<ActorScope> {
     coordinatorId: uid,
     coordinatorActive,
     careerIds: [...new Set(careerIds)],
-    teacherIds: [...teacherIdSet]
+    teacherIds: [...teacherIdSet],
+    blockedModules: computeBlockedModules("coordinator", policy, overrides)
   };
 }
 
@@ -96,11 +112,47 @@ export async function getCurrentActorScope(): Promise<ActorScopeResult> {
   return { ok: true, actor: actor! };
 }
 
+export async function requireModuleAccess(moduleKey: AppModuleKey): Promise<ActorScopeResult> {
+  const scope = await getCurrentActorScope();
+  if (!scope.ok) return scope;
+
+  const decision = canAccessModule(scope.actor, moduleKey);
+  if (!decision.ok) {
+    return { ok: false, status: 403, reason: decision.reason };
+  }
+
+  return scope;
+}
+
 export async function requireActiveAdmin(): Promise<ActorScopeResult> {
   const scope = await getCurrentActorScope();
   if (!scope.ok) return scope;
 
   const decision = canManageUsersAndAdminCatalogs(scope.actor);
+  if (!decision.ok) {
+    return { ok: false, status: 403, reason: decision.reason };
+  }
+
+  return scope;
+}
+
+export async function requireActiveAdminModule(moduleKey: AppModuleKey): Promise<ActorScopeResult> {
+  const admin = await requireActiveAdmin();
+  if (!admin.ok) return admin;
+
+  const decision = canAccessModule(admin.actor, moduleKey);
+  if (!decision.ok) {
+    return { ok: false, status: 403, reason: decision.reason };
+  }
+
+  return admin;
+}
+
+export async function requireActiveSuperAdmin(): Promise<ActorScopeResult> {
+  const scope = await getCurrentActorScope();
+  if (!scope.ok) return scope;
+
+  const decision = canManageModuleAccess(scope.actor);
   if (!decision.ok) {
     return { ok: false, status: 403, reason: decision.reason };
   }
