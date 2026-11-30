@@ -19,3 +19,5 @@ Verificación: HTTP y Chromium en emuladores, Vitest, tipos, lint y compilación
 - L1 — «Si vamos a seguir».
 
 - L2 — A1 RED: ruta ausente (404 en vez de 401). GREEN: HTTP 1/1, incluyendo paginación, acceso inter-carrera final/archivado, rechazo de borradores/revisión/bajas, inactivos, ausencia de datos privados/Créditos y lectura sin cambios en datos ni auditoría. Verificación independiente y repetición del probe correctas. Vitest 39/39, tipos y lint. A2 y A3 siguen pendientes.
+
+- L3 — A1 (`d87e7d2`): revisión adicional aprobada en acceso entre carreras y fiabilidad, sin hallazgos. Acuse exacto confirmado. No se publicó; A2 y A3 siguen pendientes.
