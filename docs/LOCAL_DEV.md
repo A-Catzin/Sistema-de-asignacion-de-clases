@@ -139,3 +139,9 @@ Si el recorrido inicial detectó pendientes, revisa el motivo de cada reintento 
 En emuladores desechables recién iniciados, ejecuta `node --test --test-name-pattern=T19 tests/integration/planning-persistence.integration.ts`. Este recorrido modifica el ciclo activo y requiere datos iniciales limpios; ejecútalo por separado de las pruebas de planificación T15–T18. Con app y emuladores aislados se pueden indicar `PLANNING_APP_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` y `FIRESTORE_EMULATOR_HOST` (solo loopback).
 
 En la API, administración activa con `POST /api/cycle-activation` y procesa un paso con `POST /api/cycle-activation/advance`, ambos con `{ "cycleId": "…" }`. Repite el segundo para seguir donde quedó. Si termina el recorrido inicial con pendientes, corrige la causa indicada para la cohorte y vuelve a reanudar el mismo ciclo. El estado `completed` indica que no quedan pendientes bloqueantes.
+
+### Horarios definidos (T20, API local)
+
+Con sesión activa, `GET /api/schedules/defined` lista hasta 25 grupos finalizados o archivados por respuesta. Envía el `nextCursor` como `cursor` para continuar. Con `groupId` devuelve el horario de ese grupo; `day` es opcional (1 para lunes, 6 para sábado). Los grupos de trabajo y los grupos eliminados no se devuelven. La ruta no acepta mutaciones y no sustituye los permisos de la ficha de planificación.
+
+En emuladores desechables ejecuta `node --test --test-name-pattern=T20 tests/integration/planning-persistence.integration.ts` con la app local. La pantalla y los filtros de trabajo corresponden a las siguientes partes de T20.

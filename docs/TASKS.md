@@ -7,8 +7,8 @@
 | Versión documental | 1.3.0 |
 | Total de tareas | 30 |
 | Completed | 20 |
-| In Progress | 0 |
-| Not Started | 10 |
+| In Progress | 1 |
+| Not Started | 9 |
 | Avance por conteo del plan completo | 20/30 = 66,7% |
 | Implementación de aplicación destino | Fases 0–4 verificadas en local; visto bueno del MVP D3 pendiente |
 
@@ -79,7 +79,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 
 | ID | Tarea | Prioridad | Estado | Notas / Entregable |
 |---|---|---|---|---|
-| T20 | Adaptar navegación, paneles y horarios | Media | Not Started | Dep. T16, T18–T19. Reusar primitivas y tokens; vista general de solo lectura de horarios definidos (`final`/`archived`) de toda la universidad por grupo y día incluyendo `Clave` de materia y fechas de módulo aplicables (sin `Créditos`), tema claro/oscuro, estados de carga/error/vacío y accesibilidad; corregir aliases CSS con prueba |
+| T20 | Adaptar navegación, paneles y horarios | Media | In Progress | Dep. T16, T18–T19. Reusar primitivas y tokens; vista general de solo lectura de horarios definidos (`final`/`archived`) de toda la universidad por grupo y día incluyendo `Clave` de materia y fechas de módulo aplicables (sin `Créditos`), tema claro/oscuro, estados de carga/error/vacío y accesibilidad; corregir aliases CSS con prueba |
 | T21 | Migrar reportes, CSV y datos incompletos | Alta | Not Started | Dep. T20. Filtros por ámbito; paridad de conteos; autorización de endpoint; revisar escape y tratamiento seguro de contenido exportado |
 
 **Salida:** aceptación de recorridos reales y exportaciones consistentes; UI no presenta acceso indebido ni confirma cambios rechazados.

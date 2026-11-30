@@ -1426,3 +1426,145 @@ test("T19 advance resumes after a pending cohort without duplicating groups or h
   for (const replay of await Promise.all(Array.from({ length: 5 }, () => tick()))) assert.deepEqual(replay, job);
   assert.deepEqual(await snapshot(), before);
 });
+
+test("T20 defined schedules are read-only across careers and omit private records", async () => {
+  const prefix = randomUUID(),
+    careerId = prefix + "-foreign",
+    local = prefix + "-local";
+  const [admin, coord] = await Promise.all([actor("admin"), actor("coordinator", local)]);
+  const batch = db.batch();
+  const put = (c: string, k: string, data: object) => batch.create(db.collection(c).doc(k), { id: k, ...data });
+  const ids = {
+    final: prefix + "-final",
+    archived: prefix + "-archived",
+    draft: prefix + "-draft",
+    review: prefix + "-review",
+  };
+  const classroomId = prefix + "-room",
+    subjectId = prefix + "-subject";
+  put("classrooms", classroomId, { name: "Aula de horario", active: false, privateNote: "room-secret" });
+  put("subjects", subjectId, { careerId, code: "MAT01", name: "Materia definida", credits: 9, active: false });
+  for (const [status, groupId] of Object.entries(ids)) {
+    put("groups", groupId, {
+      careerId,
+      cycleId: prefix + "-cycle",
+      status,
+      name: "Grupo " + status + prefix,
+      quarter: 1,
+      modality: "sabatino",
+      shift: "matutino",
+      classroomId,
+      privateNote: "group-secret",
+    });
+    put("assignments", groupId + "-a", {
+      careerId,
+      groupId,
+      status: "active",
+      teacherId: "hidden-teacher-id",
+      teacherName: "Docente del horario",
+      subjectId,
+      subjectCode: "MAT01",
+      classroomId,
+      module: 1,
+      moduleDates: ["2027-02-06"],
+      dayOfWeek: 6,
+      startMinute: 540,
+      endMinute: 600,
+      assignedHoursHundredths: 100,
+      updatedByUid: "hidden-editor",
+    });
+  }
+  put("assignments", ids.final + "-cancelled", {
+    groupId: ids.final,
+    subjectId,
+    subjectCode: "CANCEL",
+    status: "cancelled",
+    teacherName: "cancelled-name",
+    dayOfWeek: 6,
+    startMinute: 600,
+    endMinute: 660,
+    module: 1,
+    moduleDates: ["2027-02-06"],
+  });
+  for (let i = 0; i < 25; i++)
+    put("groups", prefix + "-page-" + String(i).padStart(2, "0"), {
+      careerId,
+      cycleId: prefix + "-cycle",
+      name: "Grupo adicional " + i,
+      status: "final",
+    });
+  put("deletedGroupHistory", prefix + "-deleted", { name: "deleted-secret", status: "final", careerId });
+  await batch.commit();
+  const endpoint = base + "/api/schedules/defined";
+  const get = (query: string, cookie?: string) =>
+    fetch(endpoint + query, { headers: cookie ? { Cookie: cookie } : {} });
+  const sample = [
+    db.collection("groups").doc(ids.final),
+    db.collection("groups").doc(ids.review),
+    db.collection("assignments").doc(ids.final + "-a"),
+    db.collection("assignments").doc(ids.final + "-cancelled"),
+  ];
+  const linkedAudits = db.collection("auditEvents").where("entityId", "in", Object.values(ids));
+  const state = async () => [
+    (await db.getAll(...sample)).map((row) => row.data()),
+    (await linkedAudits.get()).docs.map((row) => row.data()),
+  ];
+  const before = await state();
+  assert.equal((await get("")).status, 401);
+  assert.equal((await get("?groupId=" + ids.final + "&groupId=" + ids.draft, coord.cookie)).status, 400);
+  assert.equal((await get("?day=7&groupId=" + ids.final, coord.cookie)).status, 400);
+  assert.equal((await get("?groupId=" + ids.draft, coord.cookie)).status, 404);
+  assert.equal((await get("?groupId=" + ids.draft, admin.cookie)).status, 404);
+  assert.equal((await get("?groupId=" + ids.review, coord.cookie)).status, 404);
+  assert.equal((await get("?groupId=" + prefix + "-deleted", coord.cookie)).status, 404);
+  const forged = await get("?cursor=" + ids.draft, coord.cookie);
+  assert.equal(forged.status, 200);
+  assert.ok(
+    (await forged.json()).groups.every((group: { status: string }) => ["final", "archived"].includes(group.status)),
+  );
+  const visible = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    const response = await get(cursor ? "?cursor=" + cursor : "", coord.cookie);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+    const { groups, nextCursor } = await response.json();
+    assert.ok(groups.length <= 25);
+    for (const group of groups) {
+      assert.equal(visible.has(group.id), false);
+      assert.ok(["final", "archived"].includes(group.status));
+      assert.deepEqual(Object.keys(group).sort(), ["id", "name", "status"]);
+      visible.add(group.id);
+    }
+    cursor = nextCursor;
+  } while (cursor);
+  assert.ok(visible.has(ids.final) && visible.has(ids.archived));
+  assert.ok(!visible.has(ids.draft) && !visible.has(ids.review));
+  for (const groupId of [ids.final, ids.archived]) {
+    const response = await get("?groupId=" + groupId + "&day=6", coord.cookie);
+    assert.equal(response.status, 200);
+    const { rows } = await response.json();
+    assert.deepEqual(rows, [
+      {
+        subjectCode: "MAT01",
+        subjectName: "Materia definida",
+        teacherName: "Docente del horario",
+        classroomName: "Aula de horario",
+        dayOfWeek: 6,
+        startMinute: 540,
+        endMinute: 600,
+        module: 1,
+        moduleDates: ["2027-02-06"],
+      },
+    ]);
+    assert.deepEqual((await (await get("?groupId=" + groupId + "&day=5", coord.cookie)).json()).rows, []);
+  }
+  assert.equal((await fetch(endpoint + "?groupId=" + ids.final, { method: "POST" })).status, 405);
+  const scopedPlanning = await fetch(base + "/api/planning?groupId=" + ids.final, {
+    headers: { Cookie: coord.cookie },
+  });
+  assert.equal(scopedPlanning.status, 403);
+  await db.collection("userProfiles").doc(coord.uid).update({ active: false });
+  assert.equal((await get("?groupId=" + ids.final, coord.cookie)).status, 401);
+  assert.deepEqual(await state(), before);
+});
