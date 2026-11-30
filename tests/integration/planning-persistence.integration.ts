@@ -1568,3 +1568,88 @@ test("T20 defined schedules are read-only across careers and omit private record
   assert.equal((await get("?groupId=" + ids.final, coord.cookie)).status, 401);
   assert.deepEqual(await state(), before);
 });
+
+test("T20 work schedules respect the selected career when teacher and room are shared", async () => {
+  const prefix = randomUUID();
+  const own = prefix + "-own",
+    foreign = prefix + "-foreign";
+  const [admin, viewer] = await Promise.all([actor("admin"), actor("coordinator", own)]);
+  const sharedTeacher = prefix + "-teacher",
+    otherTeacher = prefix + "-unlinked",
+    room = prefix + "-room";
+  const batch = db.batch();
+  const put = (collection: string, id: string, fields: object) =>
+    batch.create(db.collection(collection).doc(id), { id, ...fields });
+  put("coordinatorTeachers", viewer.uid + "__" + sharedTeacher, {
+    coordinatorId: viewer.uid,
+    teacherId: sharedTeacher,
+  });
+  put("teachers", sharedTeacher, { name: "Docente compartido", active: true, maxHoursHundredths: 500 });
+  put("classrooms", room, { name: "Aula compartida", active: true });
+  const cases = [
+    { label: "own-draft", careerId: own, status: "draft", teacherId: sharedTeacher, at: 540 },
+    { label: "own-review", careerId: own, status: "review", teacherId: otherTeacher, at: 600 },
+    { label: "foreign-draft", careerId: foreign, status: "draft", teacherId: sharedTeacher, at: 660 },
+    { label: "own-final", careerId: own, status: "final", teacherId: sharedTeacher, at: 720 },
+    { label: "own-cancelled", careerId: own, status: "review", teacherId: sharedTeacher, at: 780 },
+    { label: "foreign-forged", careerId: foreign, status: "review", teacherId: sharedTeacher, at: 840 },
+  ];
+  for (const fixture of cases) {
+    const { label, careerId, status, teacherId, at } = fixture,
+      groupId = prefix + "-" + label;
+    put("groups", groupId, { name: label, status, careerId });
+    put("subjects", groupId, { careerId, code: label, name: "Materia " + label, quarter: 1, active: true });
+    put("assignments", groupId, {
+      groupId,
+      careerId: label === "foreign-forged" ? own : careerId,
+      status: label === "own-cancelled" ? "cancelled" : "active",
+      teacherId,
+      subjectId: groupId,
+      subjectCode: label,
+      teacherName: "Docente " + label,
+      classroomId: room,
+      dayOfWeek: 1,
+      startMinute: at,
+      endMinute: at + 60,
+      module: 0,
+      moduleDates: [],
+      updatedByUid: "private-edit",
+    });
+  }
+  await batch.commit();
+  const endpoint = base + "/api/schedules/work";
+  const get = (filter: Record<string, string>, cookie?: string) =>
+    fetch(endpoint + "?" + new URLSearchParams(filter), { headers: cookie ? { Cookie: cookie } : {} });
+  const request = (kind: string, resourceId: string, careerId = own, cookie = viewer.cookie, day = "1") =>
+    get({ kind, resourceId, careerId, day }, cookie);
+  assert.equal((await get({})).status, 401);
+  assert.equal((await request("teacher", sharedTeacher, foreign)).status, 403);
+  assert.equal((await request("teacher", otherTeacher)).status, 403);
+  assert.equal((await request("group", prefix + "-foreign-draft")).status, 404);
+  assert.equal((await request("group", prefix + "-own-final")).status, 404);
+  const ownedAssignment = db.collection("assignments").doc(prefix + "-own-draft");
+  const before = (await ownedAssignment.get()).data();
+  const teacher = await request("teacher", sharedTeacher);
+  const ownGroup = await request("group", prefix + "-own-draft");
+  const roomRows = await request("classroom", room);
+  const adminForeign = await request("classroom", room, foreign, admin.cookie);
+  const otherDay = await request("teacher", sharedTeacher, own, viewer.cookie, "2");
+  for (const response of [teacher, ownGroup, roomRows, adminForeign, otherDay]) {
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+  }
+  const decode = async (response: Response) => {
+    const body = await response.json();
+    assert.ok(!JSON.stringify(body).includes("private-edit"));
+    return body.rows.map((row: { subjectCode: string }) => row.subjectCode);
+  };
+  assert.deepEqual(await decode(teacher), ["own-draft"]);
+  assert.deepEqual(await decode(ownGroup), ["own-draft"]);
+  assert.deepEqual(await decode(roomRows), ["own-draft", "own-review"]);
+  assert.deepEqual(await decode(adminForeign), ["foreign-draft"]);
+  assert.deepEqual(await decode(otherDay), []);
+  assert.deepEqual((await ownedAssignment.get()).data(), before);
+  await ownedAssignment.update({ startMinute: -1 });
+  assert.equal((await request("teacher", sharedTeacher)).status, 409);
+  assert.equal((await request("teacher", sharedTeacher, foreign)).status, 403);
+});

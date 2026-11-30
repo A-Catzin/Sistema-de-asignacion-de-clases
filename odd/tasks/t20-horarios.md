@@ -10,8 +10,8 @@ Verificación: HTTP y Chromium en emuladores, Vitest, tipos, lint y compilación
 
 ## Tasks
 
-- A1 · S1 · inline · Implementado y verificado: consulta de horarios definidos y pruebas de aislamiento; riesgo 2.
-- A2 · S2 · inline · Pendiente: consulta de trabajo por recursos y navegación operativa.
+- A1 · S1 · inline · Implementado y verificado (`d87e7d2`): consulta de horarios definidos y pruebas de aislamiento; riesgo 2.
+- A2 · S2 · inline · Implementado y verificado: consulta de trabajo por recursos, aislamiento por carrera y regresión de carga docente. Riesgo 2. La navegación visible se integra en A3.
 - A3 · S1–S3 · inline · Pendiente: vistas, accesibilidad y regresión de navegador.
 
 ## Log
@@ -21,3 +21,5 @@ Verificación: HTTP y Chromium en emuladores, Vitest, tipos, lint y compilación
 - L2 — A1 RED: ruta ausente (404 en vez de 401). GREEN: HTTP 1/1, incluyendo paginación, acceso inter-carrera final/archivado, rechazo de borradores/revisión/bajas, inactivos, ausencia de datos privados/Créditos y lectura sin cambios en datos ni auditoría. Verificación independiente y repetición del probe correctas. Vitest 39/39, tipos y lint. A2 y A3 siguen pendientes.
 
 - L3 — A1 (`d87e7d2`): revisión adicional aprobada en acceso entre carreras y fiabilidad, sin hallazgos. Acuse exacto confirmado. No se publicó; A2 y A3 siguen pendientes.
+
+- L4 — A2: RED por ruta ausente; GREEN 2/2 HTTP T20. Grupo, docente y aula revalidan carrera y estado del grupo, incluso con una asignación que almacena una carrera inconsistente. El docente vinculado conserva totales y desglose (AC31 1/1) sin acceso al horario de trabajo ajeno. Verificación independiente 2/2 y 10 comparaciones de la proyección A1 iguales a la base; probe repetido. Vitest 39/39, tipos y lint. La interfaz sigue pendiente.
