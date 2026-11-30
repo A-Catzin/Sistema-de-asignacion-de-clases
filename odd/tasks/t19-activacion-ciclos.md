@@ -11,7 +11,7 @@ Verificación: Vitest, HTTP con emuladores aislados, tipos, lint, compilación y
 ## Tasks
 
 - A1 · S1–S2 · inline · Implementado y verificado en emuladores: cambio de ciclo y registro durable de avance en una transacción; permisos, concurrencia y auditoría. Riesgos 1, 2 y 4.
-- A2 · S1–S3 · inline · Pendiente: avance acotado por cohorte, reintentos y resumen de resultados.
+- A2 · S1–S3 · inline · Implementado y verificado: avance acotado por cohorte, reintentos y resumen de resultados. Riesgos 1, 2 y 4.
 - A3 · S3 · inline · Pendiente: controles de activación/reanudación y pruebas de navegador.
 
 ## Log
@@ -21,3 +21,5 @@ Verificación: Vitest, HTTP con emuladores aislados, tipos, lint, compilación y
 - L2 — A1: RED con ruta ausente (404 en vez de 401), GREEN con activación atómica, permisos, estado contradictorio, replays y auditoría. Verificador independiente sin bloqueo: cinco repeticiones simultáneas dejaron intactos ciclos, puntero, trabajo y auditoría. Se repitió ese probe; 39/39 unitarias, tipos y lint correctos. La suite combinada y el navegador quedan para A2/A3; no se activó el ciclo de la demo.
 
 - L3 — A1 (`b7e6a74`): revisión adicional aprobada en permisos, fiabilidad y manejo de fallos, sin hallazgos. Acuse exacto confirmado. No se publicó; A2 y A3 siguen pendientes.
+
+- L4 — A2 RED: ruta ausente (404 en vez de 403). GREEN: en emuladores limpios, 2/2 HTTP T19, incluida recuperación tras corregir un plan de estudios, finalización, cohorte sin grupo inicial y cinco reintentos sin efectos. Verificación independiente y repetición del probe sin hallazgos; 39/39 unitarias, tipos y lint. Resumen durable y límite de 105 escrituras por cohorte documentados. Falta A3 y la verificación de interfaz.

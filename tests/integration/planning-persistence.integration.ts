@@ -1216,3 +1216,210 @@ test("T19 activation atomically closes the old cycle and queues one durable job"
   );
   assert.equal(unsafe.status, 409);
 });
+
+test("T19 advance resumes after a pending cohort without duplicating groups or history", async () => {
+  const [admin, coord] = await Promise.all([actor("admin"), actor("coordinator", randomUUID())]);
+  const createCycle = async (status: "draft" | "active") => {
+    const response = await call(
+      { action: "create-cycle", code: randomUUID(), name: "T19 advancement", status },
+      admin.cookie,
+    );
+    assert.equal(response.status, 201);
+    return (await response.json()).cycle.id as string;
+  };
+  const submit = (cycleId: string, advance = false, cookie = admin.cookie) =>
+    fetch(base + "/api/cycle-activation" + (advance ? "/advance" : ""), {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: base,
+        "X-Requested-With": "XMLHttpRequest",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ cycleId }),
+    });
+  const active = await db.collection("academicCycles").where("status", "==", "active").get();
+  assert.ok(active.size <= 1);
+  let cycleId: string, oldId: string;
+  if (
+    active.size &&
+    (await db.collection("cycleActivationJobs").doc(active.docs[0].id).get()).get("status") === "pending"
+  ) {
+    cycleId = active.docs[0].id;
+    oldId = (await db.collection("cycleActivationJobs").doc(cycleId).get()).get("previousCycleId");
+  } else {
+    oldId = active.empty ? await createCycle("active") : active.docs[0].id;
+    cycleId = await createCycle("draft");
+    assert.equal((await submit(cycleId)).status, 201);
+  }
+  const marker = randomUUID(),
+    readyCareer = randomUUID(),
+    blockedCareer = randomUUID(),
+    batch = db.batch();
+  const set = (collection: string, key: string, fields: object) =>
+    batch.create(db.collection(collection).doc(key), { id: key, ...fields });
+  const mode = { modality: "escolarizado", shift: "matutino" };
+  for (const [i, careerId] of [readyCareer, blockedCareer].entries()) {
+    const cohortId = marker + "-" + i,
+      initialGroupId = marker + "-g" + i,
+      previousSubject = marker + "-s" + i;
+    set("careers", careerId, { name: "T19 fixture", code: careerId, active: true });
+    set("cohorts", cohortId, {
+      ...mode,
+      name: "Cohorte T19",
+      careerId,
+      initialGroupId,
+      currentQuarter: 1,
+      status: "active",
+    });
+    set("groups", initialGroupId, {
+      ...mode,
+      name: "Grupo anterior",
+      careerId,
+      cycleId: oldId,
+      cohortGroupId: cohortId,
+      quarter: 1,
+      classroomId: null,
+      status: "final",
+    });
+    set("groupSubjects", initialGroupId + "__" + previousSubject, {
+      groupId: initialGroupId,
+      subjectId: previousSubject,
+      subjectCode: "S1",
+      status: "active",
+      plannedHoursHundredths: 200,
+    });
+    set("subjects", previousSubject, {
+      careerId,
+      code: "S1",
+      name: "Primera materia",
+      quarter: 1,
+      active: true,
+      defaultHoursHundredths: 200,
+    });
+    const nextQuarter = i === 0 ? 2 : 3;
+    set("subjects", marker + "-next" + i, {
+      careerId,
+      code: "S" + nextQuarter,
+      name: "Siguiente materia",
+      quarter: nextQuarter,
+      active: true,
+      defaultHoursHundredths: 225,
+    });
+  }
+  set("cohorts", marker + "-2", {
+    ...mode,
+    name: "Sin grupo",
+    careerId: readyCareer,
+    initialGroupId: null,
+    currentQuarter: 1,
+    status: "active",
+  });
+  set("cohorts", marker + "-3", {
+    ...mode,
+    name: "Último cuatrimestre",
+    careerId: readyCareer,
+    initialGroupId: marker + "-graduating",
+    currentQuarter: 2,
+    status: "active",
+  });
+  set("groups", marker + "-graduating", {
+    ...mode,
+    name: "Último grupo",
+    careerId: readyCareer,
+    cycleId: oldId,
+    cohortGroupId: marker + "-3",
+    quarter: 2,
+    classroomId: null,
+    status: "final",
+  });
+  await batch.commit();
+  assert.equal((await submit(cycleId, true, coord.cookie)).status, 403);
+  const tick = async () => {
+    const result = await submit(cycleId, true);
+    assert.equal(result.status, 200);
+    return (await result.json()).job;
+  };
+  await Promise.all([tick(), tick()]);
+  let job = await tick();
+  for (let i = 0; !job.scanComplete && i < 12; i++) job = await tick();
+  assert.equal(job.scanComplete, true);
+  assert.equal(job.status, "pending");
+  assert.equal(job.counts.created, 1);
+  assert.equal(job.counts.pending, 1);
+  assert.equal(job.counts.needsInitial, 1);
+  assert.equal(job.counts.graduated, 1);
+  assert.equal(
+    (
+      await db
+        .collection("cohorts")
+        .doc(marker + "-3")
+        .get()
+    ).get("status"),
+    "completed",
+  );
+  const targetGroups = db.collection("groups").where("cycleId", "==", cycleId);
+  const grouped = await targetGroups.get();
+  assert.equal(grouped.size, 1);
+  assert.equal(grouped.docs[0].get("cohortGroupId"), marker + "-0");
+  const newMembers = await db.collection("groupSubjects").where("groupId", "==", grouped.docs[0].id).get();
+  assert.equal(newMembers.docs[0].get("plannedHoursHundredths"), 225);
+  assert.equal(
+    (
+      await db
+        .collection("cohortSubjectHistory")
+        .doc(marker + "-0__" + marker + "-s0")
+        .get()
+    ).get("groupId"),
+    marker + "-g0",
+  );
+
+  // Repair only the blocked synthetic curriculum, then retry the same job.
+  await db
+    .collection("subjects")
+    .doc(marker + "-next1")
+    .update({ quarter: 2 });
+  await Promise.all([tick(), tick()]);
+  job = await tick();
+  assert.equal(job.status, "completed");
+  assert.deepEqual(job.counts, { created: 2, graduated: 1, skipped: 0, pending: 0, needsInitial: 1 });
+  assert.equal((await targetGroups.get()).size, 2);
+  assert.equal(
+    (
+      await db
+        .collection("cohortSubjectHistory")
+        .where("cohortGroupId", "==", marker + "-1")
+        .get()
+    ).size,
+    1,
+  );
+  assert.equal(
+    (
+      await db
+        .collection("cohorts")
+        .doc(marker + "-1")
+        .get()
+    ).get("currentQuarter"),
+    2,
+  );
+  const events = db
+    .collection("auditEvents")
+    .where("eventType", "==", "cohort.advance")
+    .where("correlationId", "==", job.correlationId);
+  assert.equal((await events.get()).size, 2);
+  const outcomes = db.collection("cycleActivationJobs").doc(cycleId).collection("outcomes");
+  const snapshot = async () =>
+    Promise.all(
+      [
+        targetGroups,
+        events,
+        outcomes,
+        db.collection("cohortSubjectHistory").where("cohortGroupId", "in", [marker + "-0", marker + "-1"]),
+      ].map(async (query) => (await query.get()).docs.map((doc) => [doc.id, doc.data()])),
+    );
+  const before = await snapshot();
+  assert.equal((await submit(randomUUID(), true)).status, 404);
+  assert.equal((await submit(cycleId, true, coord.cookie)).status, 403);
+  for (const replay of await Promise.all(Array.from({ length: 5 }, () => tick()))) assert.deepEqual(replay, job);
+  assert.deepEqual(await snapshot(), before);
+});

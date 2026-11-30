@@ -9,7 +9,7 @@ import { getAdminFirestore } from "@/infrastructure/firebase/admin";
 
 const id = z.string().regex(/^[a-z\d][a-z\d_-]{0,119}$/i);
 const request = z.object({ cycleId: id }).strict();
-const trackedJob = z.object({
+export const trackedJob = z.object({
   cycleId: id,
   previousCycleId: id.nullable(),
   status: z.enum(["pending", "completed"]),

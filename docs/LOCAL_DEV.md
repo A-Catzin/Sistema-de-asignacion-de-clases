@@ -130,6 +130,8 @@ La API de `/api/cohorts` permite crear y consultar una cohorte en una carrera de
 
 Con emuladores y la app en el puerto 3100, ejecutar `node --test --test-name-pattern=T18 tests/integration/planning-persistence.integration.ts`. Usa datos sintéticos y verifica los límites de carrera y cuatrimestre, la preservación de registros vinculados y el reemplazo concurrente.
 
-### Activación de ciclo (T19, fase de cambio)
+### Activación y avance (T19, API local)
 
-En emuladores desechables, ejecuta `node --test --test-name-pattern='T19 activation'` sobre `tests/integration/planning-persistence.integration.ts`. La prueba cambia el ciclo activo y deja un trabajo pendiente, así que no la corras sobre datos que quieras conservar. Con app y emuladores aislados se pueden indicar `PLANNING_APP_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` y `FIRESTORE_EMULATOR_HOST` (solo loopback). El flujo completo de avance y la pantalla se incorporan después de esta fase.
+En emuladores desechables recién iniciados, ejecuta `node --test --test-name-pattern=T19 tests/integration/planning-persistence.integration.ts`. Este recorrido modifica el ciclo activo y requiere datos iniciales limpios; ejecútalo por separado de las pruebas de planificación T15–T18. Con app y emuladores aislados se pueden indicar `PLANNING_APP_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` y `FIRESTORE_EMULATOR_HOST` (solo loopback).
+
+En la API, administración activa con `POST /api/cycle-activation` y procesa un paso con `POST /api/cycle-activation/advance`, ambos con `{ "cycleId": "…" }`. Repite el segundo para seguir donde quedó. Si termina el recorrido inicial con pendientes, corrige la causa indicada para la cohorte y vuelve a reanudar el mismo ciclo. El estado `completed` indica que no quedan pendientes bloqueantes. La pantalla de operación corresponde a A3.
