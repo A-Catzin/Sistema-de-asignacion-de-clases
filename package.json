@@ -15,6 +15,7 @@
     "test:teachers:emulator": "node tests/integration/teachers-and-load.integration.ts",
     "test:schedules:emulator": "node tests/integration/schedules-and-classrooms.integration.ts",
     "test:reports:emulator": "node tests/integration/reports-and-incomplete.integration.ts",
+    "test:bootstrap:emulator": "node tests/integration/bootstrap-and-accounts.integration.ts",
     "emulators:start": "firebase emulators:start --only auth,firestore --project demo-sistema-asignacion"
   },
   "dependencies": {

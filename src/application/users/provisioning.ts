@@ -588,6 +588,25 @@ export async function bootstrapInitialAdmin(
     };
   }
 
+  const existingAdminSnap = await db
+    .collection("userProfiles")
+    .where("role", "==", "admin")
+    .limit(1)
+    .get();
+  if (!existingAdminSnap.empty) {
+    await lockRef.set({
+      status: "completed",
+      adminUid: existingAdminSnap.docs[0].id,
+      completedAtIso: new Date().toISOString()
+    });
+    return {
+      ok: false,
+      status: 409,
+      reason: "bootstrap-already-completed",
+      error: "El administrador inicial ya fue configurado anteriormente."
+    };
+  }
+
   const result = await createAuthAndProfileRecord(
     {
       ...parsed.data,

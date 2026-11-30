@@ -32,6 +32,13 @@ Tras completar estos 9 pasos, cada `coordinator` (dentro de su carrera) o `admin
 - **Grupos por ciclo:** 1 000–1 300 grupos activos concentrados en ventanas de ~1 semana (noviembre, febrero/marzo, agosto/septiembre).
 - **Materias por grupo:** ~5 materias / 13 bloques semanales en escolarizado; 2–3 materias variables en sabatino.
 
+## Bootstrap controlado del administrador inicial (T23)
+
+1. Habilitar temporalmente la variable de entorno de servidor `BOOTSTRAP_ADMIN_TOKEN` (mínimo 16 caracteres aleatorios, nunca guardada en Git). Si falta o es demasiado corta, `POST /api/admin/bootstrap` falla cerrado con HTTP `403` (`bootstrap-disabled`).
+2. Ejecutar una sola solicitud `POST /api/admin/bootstrap` con cabeceras `X-Requested-With: XMLHttpRequest`, `Origin` válido y `X-Bootstrap-Token`. El servicio crea atómicamente el candado `systemBootstrap/initialAdmin`, la cuenta activa con rol `admin` y el evento inmutable `user.bootstrap` sin contraseñas en auditoría.
+3. Cualquier repetición o solicitud concurrente posterior devuelve HTTP `409` (`bootstrap-already-completed`) sin crear cuentas ni escalar privilegios (`AC03`, `AC38`).
+4. Retirar `BOOTSTRAP_ADMIN_TOKEN` del entorno inmediatamente después de crear el administrador inicial y aprovisionar al resto de coordinadores exclusivamente desde `/admin` (`POST /api/admin/users`).
+
 ## Validaciones previas a la captura (idempotencia)
 
 Antes de ejecutar una inicialización limpia (`T24`), el paquete de catálogos debe aprobar `validateInitialCatalogBundle` en [initial-data-plan.ts](../src/domain/initialization/initial-data-plan.ts), que verifica:
