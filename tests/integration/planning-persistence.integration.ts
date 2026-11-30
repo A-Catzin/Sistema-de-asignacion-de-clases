@@ -1258,9 +1258,13 @@ test("T19 advance resumes after a pending cohort without duplicating groups or h
     batch = db.batch();
   const set = (collection: string, key: string, fields: object) =>
     batch.create(db.collection(collection).doc(key), { id: key, ...fields });
+  const readyCohort = marker + "-0__x";
+  const legacyPair = { cohortGroupId: marker + "-0", subjectId: "x__" + marker + "-s0", quarter: 1, groupId: null };
+  const legacyKey = legacyPair.cohortGroupId + "__" + legacyPair.subjectId;
+  set("cohortSubjectHistory", legacyKey, legacyPair);
   const mode = { modality: "escolarizado", shift: "matutino" };
   for (const [i, careerId] of [readyCareer, blockedCareer].entries()) {
-    const cohortId = marker + "-" + i,
+    const cohortId = i === 0 ? readyCohort : marker + "-1",
       initialGroupId = marker + "-g" + i,
       previousSubject = marker + "-s" + i;
     set("careers", careerId, { name: "T19 fixture", code: careerId, active: true });
@@ -1361,18 +1365,17 @@ test("T19 advance resumes after a pending cohort without duplicating groups or h
   const targetGroups = db.collection("groups").where("cycleId", "==", cycleId);
   const grouped = await targetGroups.get();
   assert.equal(grouped.size, 1);
-  assert.equal(grouped.docs[0].get("cohortGroupId"), marker + "-0");
+  assert.equal(grouped.docs[0].get("cohortGroupId"), readyCohort);
   const newMembers = await db.collection("groupSubjects").where("groupId", "==", grouped.docs[0].id).get();
   assert.equal(newMembers.docs[0].get("plannedHoursHundredths"), 225);
-  assert.equal(
-    (
-      await db
-        .collection("cohortSubjectHistory")
-        .doc(marker + "-0__" + marker + "-s0")
-        .get()
-    ).get("groupId"),
-    marker + "-g0",
-  );
+  const readyHistory = db.collection("cohortSubjectHistory").where("cohortGroupId", "==", readyCohort);
+  const [createdHistory, preserved] = await Promise.all([
+    readyHistory.get(),
+    db.collection("cohortSubjectHistory").doc(legacyKey).get(),
+  ]);
+  assert.equal(createdHistory.size, 1);
+  assert.equal(createdHistory.docs[0].get("groupId"), marker + "-g0");
+  assert.deepEqual(preserved.data(), { id: legacyKey, ...legacyPair });
 
   // Repair only the blocked synthetic curriculum, then retry the same job.
   await db
@@ -1414,7 +1417,7 @@ test("T19 advance resumes after a pending cohort without duplicating groups or h
         targetGroups,
         events,
         outcomes,
-        db.collection("cohortSubjectHistory").where("cohortGroupId", "in", [marker + "-0", marker + "-1"]),
+        db.collection("cohortSubjectHistory").where("cohortGroupId", "in", [readyCohort, marker + "-1"]),
       ].map(async (query) => (await query.get()).docs.map((doc) => [doc.id, doc.data()])),
     );
   const before = await snapshot();

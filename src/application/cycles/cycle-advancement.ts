@@ -148,7 +148,12 @@ async function advanceOne(
       ? room.data
       : null;
   for (const subjectId of addedHistory) {
-    const key = cohortId + "__" + subjectId;
+    // Keep new IDs disjoint from legacy concatenation keys; lookup still uses the stored pair.
+    const key =
+      "history_" +
+      createHash("sha256")
+        .update(JSON.stringify([cohortId, subjectId]))
+        .digest("hex");
     tx.create(history.doc(key), {
       id: key,
       cohortGroupId: cohortId,
