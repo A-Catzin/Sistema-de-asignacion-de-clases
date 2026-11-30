@@ -267,3 +267,77 @@ test("T19 cycle controls: activate, reload, and resume a persisted cycle job", a
     await page.screenshot({ path: process.env.PLANNING_SCREENSHOTS + "/cycles-desktop.png", fullPage: true });
   }
 });
+
+test("T20 schedules separate university and work views on mobile", async t => {
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  const id = randomUUID(), careerId = id + "-own", foreignId = id + "-foreign";
+  const roomId = id + "-room", teacherId = careerId;
+  const definedName = "Horario externo " + id.slice(0,8), ownName = "Horario de trabajo " + id.slice(0,8);
+  const hiddenName = "Borrador privado " + id.slice(0,8);
+  const fixture = db.batch();
+  const put = (c, key, data) => fixture.create(db.collection(c).doc(key), { id: key, ...data });
+  put("careers", careerId, { name: "Carrera propia T20", code: "OWN", active: true });
+  put("classrooms", roomId, { name: "Aula T20", active: true });
+  put("teachers", teacherId, { name: "Docente T20", active: true, maxHoursHundredths: 500 });
+  for (const [suffix, name, status, career, day] of [
+    ["external", definedName, "final", foreignId, 6],
+    ["owned", ownName, "draft", careerId, 1],
+    ["hidden", hiddenName, "review", foreignId, 1],
+  ]) {
+    const groupId = id + "-" + suffix;
+    put("groups", groupId, { name, status, careerId: career, cycleId: id, quarter: 2 });
+    put("subjects", groupId, { name: "Materia " + suffix, code: suffix.toUpperCase(), careerId: career });
+    put("assignments", groupId, {
+      groupId, careerId: career, teacherId, teacherName: "Docente T20", classroomId: roomId, subjectId: groupId,
+      subjectCode: suffix.toUpperCase(), status: "active", dayOfWeek: day, startMinute: 540, endMinute: 600,
+      module: day === 6 ? 1 : 0, moduleDates: day === 6 ? ["2027-02-06"] : [],
+    });
+  }
+  await fixture.commit();
+  await login(context, "coordinator", careerId);
+  await page.goto(base + "/dashboard");
+  await page.getByRole("link", { name: "Horarios", exact: true }).click();
+  await page.getByRole("heading", { name: "Horarios", exact: true }).waitFor();
+  await page.goto(base + "/horarios?group=" + id + "-external&day=6");
+  await page.getByRole("heading", { name: definedName }).waitFor();
+  await page.getByText("2027-02-06", { exact: false }).waitFor();
+  await page.getByRole("button", { name: "Modo oscuro" }).click();
+  const dark = await page.locator(".schedule-theme").evaluate(el => getComputedStyle(el).getPropertyValue("--card").trim());
+  assert.equal(dark, "#1e293b");
+  assert.equal(await page.locator("article").first().evaluate(el => getComputedStyle(el).borderColor), "rgb(30, 41, 59)");
+  assert.equal(await page.locator("article").first().getByText(/Docente T20/).evaluate(el => getComputedStyle(el).color), "rgb(148, 163, 184)");
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("button[aria-pressed=true]")).backgroundColor === "rgb(30, 41, 59)");
+  if (process.env.PLANNING_SCREENSHOTS) {
+    await page.screenshot({ path: process.env.PLANNING_SCREENSHOTS + "/schedules-mobile.png", fullPage: true });
+  }
+  await page.reload();
+  assert.equal(await page.getByRole("button", { name: "Modo oscuro" }).getAttribute("aria-pressed"), "true");
+  await page.getByLabel("Día", { exact: true }).selectOption("1");
+  await page.getByRole("button", { name: "Filtrar por día" }).click();
+  await page.getByText("No hay clases para esta consulta.").waitFor();
+  await page.goto(base + "/horarios?group=" + id + "-hidden");
+  await page.getByText("No hay un horario definido para ese grupo.").waitFor();
+  assert.equal(await page.getByText(hiddenName, { exact: true }).count(), 0);
+  await page.getByRole("link", { name: "Horarios de trabajo" }).click();
+  await page.getByLabel("Consultar por").selectOption("teacher");
+  await page.getByRole("button", { name: "Cambiar filtro" }).click();
+  await page.getByLabel("Docente").selectOption(teacherId);
+  await page.getByRole("button", { name: "Consultar horario" }).click();
+  await page.getByText(ownName, { exact: false }).waitFor();
+  assert.equal(await page.getByText(hiddenName, { exact: false }).count(), 0);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const desktop = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  await login(desktop, "coordinator", careerId);
+  const wide = await desktop.newPage();
+  await wide.goto(base + "/horarios?group=" + id + "-external");
+  await wide.getByRole("heading", { name: definedName }).waitFor();
+  assert.equal(await wide.getByRole("button", { name: "Modo oscuro" }).getAttribute("aria-pressed"), "false");
+  assert.equal(await wide.locator(".schedule-theme").evaluate(el => getComputedStyle(el).getPropertyValue("--card").trim()), "#ffffff");
+  if (process.env.PLANNING_SCREENSHOTS) {
+    await wide.screenshot({ path: process.env.PLANNING_SCREENSHOTS + "/schedules-desktop.png", fullPage: true });
+  }
+});

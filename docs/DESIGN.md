@@ -47,9 +47,9 @@ Valores literales de `globals.css`; las clases provienen de la extensión Tailwi
 | `--panel` | Fondo secundario | `#f1f5f9` | `#0f172a` | `bg-panel` |
 | `--ink` / `--foreground` | Texto principal | `#0f172a` | `#f8fafc` | `text-ink`, `text-foreground` |
 | `--muted` | Texto secundario | `#475569` | `#94a3b8` | `text-muted` |
-| `--muted-foreground` | Texto atenuado | `#64748b` | `#94a3b8` | Variable existe; falta alias inspeccionado |
+| `--muted-foreground` | Texto atenuado | `#64748b` | `#94a3b8` | `text-muted-foreground` |
 | `--line` / `--border` | Borde | `#cbd5e1` | `#334155` | `border-line`, `border-border` |
-| `--line-subtle` | Borde suave | `#e2e8f0` | `#1e293b` | Variable existe; falta alias inspeccionado |
+| `--line-subtle` | Borde suave | `#e2e8f0` | `#1e293b` | `border-line-subtle`, `divide-line-subtle` |
 | `--input` | Borde de campo | `#e2e8f0` | `#334155` | `border-input` |
 | `--destructive` | Acción destructiva / error | `#b91c1c` | `#f87171` | `bg-destructive` |
 | `--ring` | Foco | `#1e3a5f` | `#60a5fa` | `ring-ring` |
@@ -142,8 +142,8 @@ Carga inicial, vacío, sin permiso, datos parciales, validación fallida, envío
 | Sombra `subtle` | `0 1px 2px rgb(15 23 42 / 0.06)` | Botón y elevación mínima |
 | Sombra `panel` | `0 10px 30px rgb(15 23 42 / 0.08)` | Superficies elevadas cuando corresponda |
 | Movimiento reducido | Media query `prefers-reduced-motion` | Preservar reducción de animación/transición al migrar |
-| Tema | Clase `dark` desde preferencia/localStorage | Comprobar ambos temas; no introducir nuevo tema accidentalmente |
+| Tema | Clase `dark` dentro de `/horarios`; preferencia persistida en cookie local a esa ruta | Comprobar ambos temas; no introducir nuevo tema accidentalmente |
 
 ### Deuda visual y aceptación
 
-`muted-foreground` y `line-subtle` existen como variables pero no como aliases de color en la extensión inspeccionada, aunque aparecen en clases. Revisar estilos compilados antes de copiar; no se corrigió código en esta entrega. Evaluar contraste, zoom, teclado, diálogos y targets táctiles; 40px es una medida observada, no una declaración de cumplimiento. Verificar activos institucionales antes de publicarlos.
+Los alias `muted-foreground` y `line-subtle` están definidos en Tailwind. El recorrido de horarios comprueba en Chromium el color atenuado y el borde calculados en modo oscuro. Evaluar contraste, zoom, teclado, diálogos y targets táctiles; 40px es una medida observada, no una declaración de cumplimiento. Verificar activos institucionales antes de publicarlos.
