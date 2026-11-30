@@ -25,3 +25,5 @@ Verificación: HTTP y Chromium en emuladores, Vitest, tipos, lint y compilación
 - L4 — A2: RED por ruta ausente; GREEN 2/2 HTTP T20. Grupo, docente y aula revalidan carrera y estado del grupo, incluso con una asignación que almacena una carrera inconsistente. El docente vinculado conserva totales y desglose (AC31 1/1) sin acceso al horario de trabajo ajeno. Verificación independiente 2/2 y 10 comparaciones de la proyección A1 iguales a la base; probe repetido. Vitest 39/39, tipos y lint. La interfaz sigue pendiente.
 
 - L5 — Revisión A2 aprobada en permisos y fiabilidad; acuse exacto confirmado. A3: RED sin el enlace Horarios, GREEN 4/4 Chromium. Consulta definida en escritorio claro y móvil oscuro, persistencia del tema, filtros y vacío, rechazo de acceso al grupo en revisión, consulta de trabajo y aliases de texto/bordes comprobados. 39/39 unitarias, tipos, lint y build Webpack. No se desplegó.
+
+- L6 — A3: commit `a357bcc`. Evaluación nativa `under_budget` sin revisión adicional. Se detuvo el entorno aislado de pruebas.
