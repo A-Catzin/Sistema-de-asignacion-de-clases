@@ -19,3 +19,5 @@ Verificación: Vitest, HTTP con emuladores aislados, tipos, lint, compilación y
 - L1 — «bien prosigue».
 
 - L2 — A1: RED con ruta ausente (404 en vez de 401), GREEN con activación atómica, permisos, estado contradictorio, replays y auditoría. Verificador independiente sin bloqueo: cinco repeticiones simultáneas dejaron intactos ciclos, puntero, trabajo y auditoría. Se repitió ese probe; 39/39 unitarias, tipos y lint correctos. La suite combinada y el navegador quedan para A2/A3; no se activó el ciclo de la demo.
+
+- L3 — A1 (`b7e6a74`): revisión adicional aprobada en permisos, fiabilidad y manejo de fallos, sin hallazgos. Acuse exacto confirmado. No se publicó; A2 y A3 siguen pendientes.
