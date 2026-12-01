@@ -57,8 +57,8 @@ export default async function GroupsPage({ searchParams }: { searchParams: Searc
   const found = entries.filter(e => (!cycle || e.cycleId === cycle) && e.name.toLocaleLowerCase("es").includes(q));
   const number = Number(value("page")), page = Math.min(Math.ceil(found.length / 25) || 1, Math.max(1, Number.isSafeInteger(number) ? number : 1));
   const url = (more: Record<string,string>) => "/grupos?" + new URLSearchParams({ career: career?.id ?? "", q, cycle, ...more });
-  return <main className="mx-auto grid min-h-screen w-full max-w-6xl content-start gap-5 px-4 py-8 sm:px-6">
-    <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+  return <main id="main-content" tabIndex={-1} className="app-workspace">
+    <header className="workspace-heading">
       <div><p className="text-sm font-semibold text-brand">Coordinación académica</p><h1 className="text-3xl font-bold text-ink">Planificación de grupos</h1>
         <p className="mt-2 text-sm text-muted">Prepara las materias y horas de cada grupo antes de asignar docentes.</p></div>
       <Link className={link} href="/dashboard">Volver al panel</Link>

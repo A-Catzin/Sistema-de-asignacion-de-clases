@@ -11,8 +11,8 @@ export function ScheduleTheme({ initialDark, children }: { initialDark: boolean;
     setDark(next);
   }
   return (
-    <div className={`schedule-theme min-h-screen bg-background text-foreground${dark ? " dark" : ""}`}>
-      <main className="mx-auto grid w-full max-w-6xl content-start gap-5 px-4 py-8 sm:px-6">
+    <div className={`schedule-theme min-h-[calc(100svh-var(--masthead-height))] bg-[var(--canvas)] text-foreground${dark ? " dark" : ""}`}>
+      <main id="main-content" tabIndex={-1} className="app-workspace">
         <div className="flex justify-end">
           <Button variant="secondary" aria-pressed={dark} onClick={toggle}>
             Modo oscuro

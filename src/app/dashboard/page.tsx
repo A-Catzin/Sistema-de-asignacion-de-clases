@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ShieldCheck, UserCheck } from "lucide-react";
-import { APP_MODULES } from "@/domain/auth/module-access";
+import { ArrowRight, UserCheck } from "lucide-react";
+import { APP_MODULES, type AppModuleKey } from "@/domain/auth/module-access";
 import { LogoutButton } from "@/features/auth/logout-button";
 import { getCurrentActorScope } from "@/lib/auth/server-scope";
 import { getCurrentServerSession } from "@/lib/auth/server-session";
@@ -14,6 +14,18 @@ const roleLabels = {
   admin: "Administrador",
   coordinator: "Coordinador"
 } as const;
+
+const moduleDescriptions: Record<AppModuleKey, string> = {
+  carreras: "Consulta carreras, materias y perfiles requeridos.",
+  docentes: "Revisa perfiles, horas y asignaciones por docente.",
+  aulas: "Gestiona aulas, plantillas y bloques horarios.",
+  grupos: "Organiza grupos, materias y asignaciones.",
+  horarios: "Consulta horarios definidos y de trabajo.",
+  cohortes: "Consulta trayectorias e historial de materias.",
+  reportes: "Revisa asignaciones y descarga reportes CSV.",
+  datos_incompletos: "Identifica registros que requieren revisión.",
+  admin: "Administra cuentas y accesos según tu rol."
+};
 
 export default async function DashboardPage({
   searchParams
@@ -44,8 +56,8 @@ export default async function DashboardPage({
   });
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-card p-6 shadow-subtle">
+    <main id="main-content" tabIndex={-1} className="app-workspace">
+      <header className="workspace-heading">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
@@ -75,44 +87,34 @@ export default async function DashboardPage({
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-line bg-card p-6 shadow-subtle">
-        <div className="flex items-start gap-3">
-          <ShieldCheck className="mt-0.5 h-5 w-5 text-brand" aria-hidden="true" />
-          <div className="space-y-2">
-            <h2 className="text-base font-semibold text-ink">
-              Módulos habilitados para tu cuenta ({visibleModules.length})
-            </h2>
-            <p className="text-sm text-muted">
-              Tu identidad y tus permisos de módulo fueron verificados en el servidor mediante
-              sesión{" "}
-              <code className="rounded bg-panel px-1.5 py-0.5 font-mono text-xs text-ink">
-                HttpOnly
-              </code>
-              .
-            </p>
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              {visibleModules.map((mod) => (
-                <Link
-                  key={mod.key}
-                  href={mod.href}
-                  className={
-                    mod.key === "admin"
-                      ? "focus-ring rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-brandDeep"
-                      : "focus-ring rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft"
-                  }
-                >
-                  {mod.label}
-                </Link>
-              ))}
-              <Link
-                href="/"
-                className="focus-ring rounded text-xs font-medium text-brand hover:underline"
-              >
-                Ver estado del entorno local
-              </Link>
-            </div>
-          </div>
+      <section aria-labelledby="dashboard-modules">
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+          <h2 id="dashboard-modules" className="text-lg font-semibold text-ink">
+            Módulos habilitados para tu cuenta ({visibleModules.length})
+          </h2>
+          <Link href="/" className="focus-ring rounded text-sm font-semibold text-brand underline-offset-4 hover:underline">
+            Ver estado del entorno local
+          </Link>
         </div>
+        {visibleModules.length ? (
+          <ul className="module-directory">
+            {visibleModules.map((mod) => (
+              <li key={mod.key}>
+                <Link href={mod.href} aria-label={mod.label} className="module-entry focus-ring">
+                  <span className="min-w-0">
+                    <span className="block text-base font-semibold text-ink">{mod.label}</span>
+                    <span className="mt-1 block text-sm text-muted">{moduleDescriptions[mod.key]}</span>
+                  </span>
+                  <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-brand" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="border-y border-line py-5 text-sm text-muted">
+            Tu cuenta no tiene módulos habilitados. Consulta con Superadministración si necesitas acceso.
+          </p>
+        )}
       </section>
     </main>
   );

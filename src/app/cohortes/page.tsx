@@ -53,8 +53,8 @@ export default async function CohortsPage({
   const canCorrect = cohort?.status === "active" || isAdminRole(actor.role);
   const cycles = directory?.cycles.filter((c) => c.active) ?? [];
   return (
-    <main className="mx-auto grid min-h-screen max-w-6xl content-start gap-5 px-4 py-8 sm:px-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+    <main id="main-content" tabIndex={-1} className="app-workspace">
+      <header className="workspace-heading">
         <div>
           <p className="text-sm font-semibold text-brand">Coordinación académica</p>
           <h1 className="text-3xl font-bold text-ink">Cohortes e historial</h1>

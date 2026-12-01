@@ -26,7 +26,7 @@ export default async function AdminUsersPage() {
   const moduleCheck = canAccessModule(scope.actor, "admin");
   if (!adminCheck.ok || !moduleCheck.ok) {
     return (
-      <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col justify-center px-4 py-10">
+      <main id="main-content" tabIndex={-1} className="app-workspace">
         <section className="rounded-xl border border-red-200 bg-card p-6 shadow-subtle dark:border-red-800">
           <div className="flex items-start gap-3">
             <ShieldAlert className="mt-0.5 h-5 w-5 text-destructive" aria-hidden="true" />
@@ -57,8 +57,8 @@ export default async function AdminUsersPage() {
   const initialUsers = listResult.ok ? listResult.users : [];
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-card p-6 shadow-subtle">
+    <main id="main-content" tabIndex={-1} className="app-workspace">
+      <header className="workspace-heading">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 rounded-md border border-line-subtle bg-brandSoft px-2.5 py-0.5 text-xs font-semibold text-brand">
             <Users className="h-3.5 w-3.5" aria-hidden="true" />

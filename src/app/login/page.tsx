@@ -38,20 +38,19 @@ export default async function LoginPage({
   }
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-10">
-      <section className="rounded-xl border border-line bg-card p-6 shadow-panel">
-        <div className="mb-5 space-y-2">
-          <span className="inline-flex items-center rounded-md border border-line-subtle bg-brandSoft px-2.5 py-1 text-xs font-semibold text-brand">
-            Acceso institucional
-          </span>
-          <h1 className="text-xl font-bold tracking-tight text-ink">
-            Sistema de Asignación de Clases
-          </h1>
-          <p className="text-sm text-muted">
-            Inicia sesión con tu cuenta habilitada. Las cuentas nuevas requieren aprovisionamiento
-            previo de administración.
-          </p>
+    <main id="main-content" tabIndex={-1} className="app-workspace login-workspace">
+      <div className="login-intro">
+        <h1>Sistema de Asignación de Clases</h1>
+        <p>Planeación de materias, docentes y horarios del Tecnológico Universitario Playacar.</p>
+        <div className="login-timetable" aria-hidden="true">
+          <span /><span /><span /><span />
         </div>
+      </div>
+      <section aria-labelledby="login-heading" className="login-panel">
+        <h2 id="login-heading" className="text-xl font-bold text-ink">Iniciar sesión</h2>
+        <p className="mb-6 mt-2 text-sm text-muted">
+          Usa tu cuenta habilitada. Si necesitas acceso, solicítalo a administración.
+        </p>
 
         {notice ? (
           <div

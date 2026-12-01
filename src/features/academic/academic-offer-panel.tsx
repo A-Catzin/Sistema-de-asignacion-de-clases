@@ -351,7 +351,7 @@ export function AcademicOfferPanel({
                 : "Vista filtrada exclusivamente a las carreras de tu ámbito."}
             </p>
           </div>
-          <label className="flex items-center gap-2 text-xs font-semibold text-ink">
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs font-semibold text-ink">
             Filtrar carrera:
             <select
               value={selectedCareerId}

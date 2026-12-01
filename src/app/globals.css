@@ -9,6 +9,9 @@
   --brand-deep: #0f172a;
   --brand-soft: #e8eef4;
   --brand-light: #3b5b82;
+  --institutional-gold: #e8a020;
+  --canvas: #f1f5f9;
+  --masthead-height: 4rem;
 
   --ink: #0f172a;
   --muted: #475569;
@@ -33,7 +36,7 @@
   --destructive: #b91c1c;
   --destructive-foreground: #ffffff;
   --border: #cbd5e1;
-  --input: #e2e8f0;
+  --input: #7e8ca0;
   --ring: #1e3a5f;
 
   --radius: 0.375rem;
@@ -61,6 +64,7 @@
   --panel: #0f172a;
   --panel-elevated: #1e293b;
 
+  --canvas: #0f172a;
   --background: #0f172a;
   --foreground: #f8fafc;
   --card: #1e293b;
@@ -76,7 +80,7 @@
   --destructive: #f87171;
   --destructive-foreground: #0f172a;
   --border: #334155;
-  --input: #334155;
+  --input: #64748b;
   --ring: #60a5fa;
 }
 
@@ -90,7 +94,7 @@ body {
 }
 
 body {
-  background: var(--background);
+  background: var(--canvas);
   color: var(--foreground);
   font-family: var(--font-sans);
   letter-spacing: var(--tracking-normal);
@@ -107,6 +111,143 @@ textarea {
 
 .focus-ring {
   @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand;
+}
+
+.tup-masthead {
+  --ring: #1e3a5f;
+  border-block: 3px solid #1e3a5f;
+  border-bottom: 1px solid #cbd5e1;
+  background: #fff;
+  color: #1e3a5f;
+}
+
+.tup-masthead-inner {
+  @apply mx-auto flex min-w-0 max-w-6xl items-center gap-4 px-4 sm:gap-6 sm:px-6;
+  min-height: var(--masthead-height);
+}
+
+.tup-wordmark {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  flex: 0 0 auto;
+  width: 142px;
+  height: 46px;
+  border-radius: 4px;
+}
+
+.tup-wordmark img {
+  position: absolute;
+  top: calc(50% - 3px);
+  width: 100%;
+  height: auto;
+  transform: translateY(-50%);
+}
+
+.tup-masthead-label {
+  @apply border-l border-slate-300 pl-4 text-xs font-semibold sm:pl-6 sm:text-sm;
+  line-height: 1.25;
+}
+
+.tup-skip {
+  @apply sr-only focus:not-sr-only;
+}
+
+.tup-skip:focus {
+  position: absolute;
+  inset: 0.75rem auto auto 1rem;
+  z-index: 100;
+  padding: 0.65rem 1rem;
+  border-radius: 4px;
+  background: #fff;
+  color: #1e3a5f;
+}
+
+.app-workspace {
+  @apply mx-auto grid w-full min-w-0 max-w-6xl content-start gap-5 px-4 py-6 sm:gap-6 sm:px-6 sm:py-8;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.app-workspace > * {
+  min-width: 0;
+}
+
+.app-workspace :where(input, textarea, select) {
+  min-width: 0;
+  max-width: 100%;
+  accent-color: var(--brand);
+}
+
+.workspace-heading {
+  @apply flex flex-wrap items-center justify-between gap-4 border-b border-line pb-5;
+}
+
+.workspace-heading h1 {
+  margin-block: 0.35rem 0;
+  font-size: clamp(1.5rem, 2.6vw, 2.125rem);
+  letter-spacing: -0.028em;
+  line-height: 1.16;
+  text-wrap: balance;
+}
+
+.workspace-heading a {
+  min-height: 2.5rem;
+  align-content: center;
+}
+
+.module-directory {
+  @apply grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-3;
+}
+
+.module-entry {
+  @apply flex h-full min-h-24 items-start justify-between gap-3 bg-card p-4 transition-colors hover:bg-brandSoft sm:p-5;
+  outline-offset: -3px !important;
+}
+
+.login-workspace {
+  @apply min-h-[calc(100svh-var(--masthead-height)-4px)] max-w-5xl items-center gap-0 sm:py-12;
+}
+
+.login-intro {
+  @apply rounded-t-xl bg-brand px-6 py-7 text-white sm:px-9 sm:py-10;
+}
+
+.login-intro h1 {
+  max-width: 24ch;
+  font-size: clamp(1.5rem, 3.2vw, 2rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.028em;
+  text-wrap: balance;
+}
+
+.login-intro p {
+  @apply mt-3 max-w-[40ch] text-sm leading-6 text-slate-100 sm:text-base;
+}
+
+.login-timetable {
+  @apply mt-8 hidden gap-1 border-y border-white/25 py-2 sm:grid sm:grid-cols-4;
+}
+
+.login-timetable span {
+  height: 0.45rem;
+  background: rgb(255 255 255 / 0.28);
+}
+
+.login-timetable span:nth-child(2) {
+  background: var(--institutional-gold);
+}
+
+.login-panel {
+  @apply rounded-b-xl border border-line bg-card px-5 py-6 sm:p-9;
+}
+
+@media (min-width: 640px) {
+  .tup-wordmark { width: 174px; height: 52px; }
+  .login-workspace { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-content: center; }
+  .login-intro { @apply h-full content-center rounded-l-xl rounded-tr-none; }
+  .login-panel { @apply h-full content-center rounded-r-xl rounded-bl-none; }
 }
 
 ::selection {

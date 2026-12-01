@@ -194,7 +194,7 @@ export default async function SchedulesPage({
 
   return (
     <ScheduleTheme initialDark={theme.get("schedule_theme")?.value === "dark"}>
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
+      <header className="workspace-heading">
         <div>
           <p className="text-sm font-semibold text-brand">Coordinación académica</p>
           <h1 className="text-3xl font-bold text-ink">Horarios</h1>

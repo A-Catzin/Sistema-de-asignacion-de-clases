@@ -34,6 +34,10 @@ const AUTHENTICATED_ROUTES = [
 ];
 
 async function auditRouteSemantics(page, routeLabel, isMobile) {
+  const logo = page.getByRole("img", { name: "Tecnológico Universitario Playacar" });
+  assert.equal(await logo.count(), 1, `${routeLabel}: expected one institutional logo`);
+  await logo.evaluate((image) => image.decode());
+
   const report = await page.evaluate(() => {
     const lang = document.documentElement.lang;
     const mainCount = document.querySelectorAll("main").length;
@@ -74,9 +78,10 @@ async function auditRouteSemantics(page, routeLabel, isMobile) {
         : "";
       const text = el.textContent?.trim() ?? "";
       const title = el.getAttribute("title")?.trim() ?? "";
+      const imageAlt = el.querySelector("img[alt]")?.getAttribute("alt")?.trim() ?? "";
 
       const accessibleName =
-        ariaLabel || labelledByText || explicitLabel || closestLabel || text || title;
+        ariaLabel || labelledByText || explicitLabel || closestLabel || text || imageAlt || title;
 
       if (!accessibleName) {
         unlabeled.push(`${el.tagName.toLowerCase()}[name="${el.getAttribute("name") ?? ""}"]`);
@@ -143,6 +148,10 @@ test("T26/K10 accessibility, WCAG 2.2 AA contrast, keyboard focus, font fallback
   await loginDesktop.goto(`${base}/login`);
   await auditRouteSemantics(loginDesktop, "/login (desktop)", false);
 
+  await loginDesktop.keyboard.press("Tab");
+  assert.equal(await loginDesktop.locator(":focus").getAttribute("href"), "#main-content");
+  await loginDesktop.keyboard.press("Enter");
+  assert.equal(await loginDesktop.locator(":focus").getAttribute("id"), "main-content");
   await loginDesktop.keyboard.press("Tab");
   const focusedTag = await loginDesktop.evaluate(() => document.activeElement?.tagName ?? "");
   assert.ok(
