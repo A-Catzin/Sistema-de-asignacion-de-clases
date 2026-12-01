@@ -1,16 +1,12 @@
 # T27 — Diagnóstico de despliegue y observabilidad
 
-**Estado:** preparación local. No hay un destino institucional validado que cumpla el objetivo de **$0 sin cargos autorizados**. La demo con emuladores y datos ficticios sigue disponible. Este documento no habilita el despliegue ni el uso de datos reales.
+**Estado:** preparación local para Firebase, destino confirmado por el solicitante. No se ha autorizado un despliegue remoto ni se ha confirmado el costo de operación. La demo con emuladores y datos ficticios sigue disponible.
 
-## Decisión pendiente: dónde ejecutar Next.js
+## Firebase: servicio de ejecución por validar
 
-La aplicación necesita un servidor Node.js: la [sesión](../src/lib/auth/server-session.ts) se verifica en servidor y accede a datos mediante [Firebase Admin](../src/infrastructure/firebase/admin.ts). El hosting de archivos estáticos por sí solo no ejecuta estas rutas ni sus cookies de sesión. [Limitaciones de la exportación estática de Next.js](https://nextjs.org/docs/app/guides/static-exports).
+La aplicación necesita un servidor Node.js: la [sesión](../src/lib/auth/server-session.ts) se verifica en servidor y accede a datos mediante [Firebase Admin](../src/infrastructure/firebase/admin.ts). Firebase Hosting estático, por sí solo, no ejecuta estas rutas. [Limitaciones de la exportación estática de Next.js](https://nextjs.org/docs/app/guides/static-exports).
 
-| Ruta | Qué falta comprobar |
-| --- | --- |
-| **Infraestructura del TUP ya disponible** | Es la primera opción a evaluar si TI dispone de un servidor o VM sin costo incremental. Confirmar Node.js, capacidad, mantenimiento, HTTPS, acceso restringido, logs y conectividad al proyecto Firebase. El costo incremental del servidor no demuestra que el costo total sea $0. |
-| **Firebase App Hosting o Cloud Run** | App Hosting requiere Blaze y usa compilaciones, imágenes y servicios con cuotas propias. Cloud Run tiene franquicias compartidas por cuenta de facturación y cobra excedentes. No se ha demostrado costo total $0 ni se ha autorizado consumo facturable. [Costos de App Hosting](https://firebase.google.com/docs/app-hosting/costs) · [Precios de Cloud Run](https://cloud.google.com/run/pricing). |
-| **Vercel Hobby** | Su documentación lo restringe a uso personal y no comercial. No tomarlo como destino institucional elegible sin confirmación expresa del proveedor. [Plan Hobby](https://vercel.com/docs/plans/hobby). |
+**Firebase App Hosting** es el candidato para ejecutar Next.js dentro de Firebase. Requiere Blaze y utiliza compilaciones, imágenes, ejecución y otros servicios con cuotas propias. El objetivo de **$0 sin cargos autorizados** sigue vigente: las franquicias no garantizan el costo total y la confirmación de Firebase no autoriza activar la facturación. [Firebase App Hosting](https://firebase.google.com/docs/app-hosting) · [Costos de App Hosting](https://firebase.google.com/docs/app-hosting/costs).
 
 ## Evidencia necesaria antes de elegir o desplegar
 
@@ -20,4 +16,4 @@ La aplicación necesita un servidor Node.js: la [sesión](../src/lib/auth/server
 - **Observabilidad:** el [endpoint actual](../src/app/api/health/route.ts) devuelve estado de emuladores y no acredita disponibilidad de Auth o Firestore en producción. Definir comprobación de proceso y verificación funcional separadas; vigilar errores 5xx, latencia y consumo por servicio, con alertas y responsable designado. Evitar datos personales, cookies y tokens en logs.
 - **Autorización:** confirmar destino, operación y cuenta expresamente antes de crear, inspeccionar o configurar recursos remotos. La [UAT](UAT_CHECKLIST.md), la recuperación de T28 y la aprobación de T29 mantienen sus propios criterios. La revisión de privacidad queda pendiente y bloquea el uso de registros reales, no la demo sintética.
 
-**Siguiente paso:** confirmar si TI dispone de un servidor institucional sin costo incremental; si no, revisar la restricción de presupuesto antes de elegir infraestructura remota.
+**Siguiente paso:** validar App Hosting frente al objetivo de $0 y preparar en local las consultas, los índices y las comprobaciones de observabilidad. Si el costo no cumple la restricción, no desplegar ni activar Blaze sin una decisión expresa.
