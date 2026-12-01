@@ -19,3 +19,5 @@ Revisión estructural para el diagnóstico; pruebas de emulador y entorno objeti
 
 - **L1.** «Ok entonces seguimos con la 27, y dejamos eso para despues».
 - **L2.** Base `fd97a27`: la app necesita servidor Next.js; el endpoint de salud actual solo comprueba emuladores y el manifiesto de índices está vacío. El diagnóstico y la decisión pendiente se documentan en [DEPLOYMENT_PREPARATION](../../docs/DEPLOYMENT_PREPARATION.md). No se consultó ninguna cuenta remota ni se desplegó.
+
+- **L3.** Diagnóstico entregado en `5a6b5e7`. Verificación estructural: enlaces locales, estado de T27/T28 y referencia del manifiesto de índices. Evaluación nativa: `passive`; no se requiere revisión adicional.
