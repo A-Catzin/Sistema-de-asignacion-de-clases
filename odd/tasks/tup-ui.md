@@ -19,3 +19,5 @@ Verificación: Chromium en entorno sintético, pruebas Vitest, ESLint y typechec
 - **L3.** Capturas base Chromium en 1440 y 390 px: no había marca compartida; se observó desbordamiento en Carreras a 390 px. Una barra blanca con logo, un lienzo gris claro y encabezados de trabajo con jerarquía común aportan identidad sin rehacer los flujos. El panel organiza los módulos autorizados como puntos de entrada; el tema oscuro queda acotado a Horarios.
 
 - **L4.** RED: el navegador no encontró el logo en Acceso, Panel y Docentes. GREEN: marca cargada y sin desbordamiento de página en 12 rutas a 1440, 1024, 390 y 320 px mediante comprobaciones de Chromium. El ajuste posterior de Carreras se verificó a 320 px. Los tres recorridos E2E pasaron en emuladores aislados (6 pruebas); la revisión de accesibilidad se repitió sobre la compilación final. Vitest 70/70; ESLint y typecheck sin errores. Sin cambios de autenticación, datos, ni despliegue.
+
+- **L5.** UI1 implementado en `6c94716`. Evaluación nativa: `medium / under_budget`; no se inició revisión nativa.
