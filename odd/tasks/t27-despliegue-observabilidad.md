@@ -1,0 +1,21 @@
+# T27 — Preparación de despliegue y observabilidad
+Rama de trabajo: `feat/t26-carga-costo-uat` · Base: `fd97a27` · Entrega: `ask-on-risk`.
+Revisión estructural para el diagnóstico; pruebas de emulador y entorno objetivo para configuración y operación.
+
+## Specs
+
+- **S1.** «Validar hosting/ejecución compatibles con arquitectura y objetivo $0, incluyendo builds/artefactos/logs» (T27 en el tablero).
+- **S2.** «región, IAM, secretos y controles de consumo. Si no es viable, resolver antes de desplegar; autorización remota explícita» (T27 en el tablero).
+- **S3.** «preparar despliegue, `firestore.indexes.json` y observabilidad/controles de consumo bajo objetivo `$0`, sin crear recursos remotos sin autorización explícita» (siguiente acción en el tablero).
+- **S4.** «Ok entonces seguimos con la 27, y dejamos eso para despues». Los borradores de privacidad se mantienen pendientes; no se importan datos reales.
+
+## Tasks
+
+- **T27.1** · S1, S2, S4 · Inline: diagnóstico de solo lectura y propuesta de controles · diagnóstico documentado; falta confirmar infraestructura.
+- **T27.2** · S2, S3 · Pendiente: validar consultas e índices, definir región y credenciales para el destino elegido.
+- **T27.3** · S2, S3, S4 · Pendiente: comprobar observabilidad, cuotas y fallos en el entorno autorizado con datos sintéticos.
+
+## Log
+
+- **L1.** «Ok entonces seguimos con la 27, y dejamos eso para despues».
+- **L2.** Base `fd97a27`: la app necesita servidor Next.js; el endpoint de salud actual solo comprueba emuladores y el manifiesto de índices está vacío. El diagnóstico y la decisión pendiente se documentan en [DEPLOYMENT_PREPARATION](../../docs/DEPLOYMENT_PREPARATION.md). No se consultó ninguna cuenta remota ni se desplegó.
