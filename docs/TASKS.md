@@ -2,17 +2,17 @@
 
 ![Estado: desarrollo local](https://img.shields.io/badge/estado-desarrollo_local-blue)
 
-| Métrica | Valor al 2026-11-30 |
+| Métrica | Valor al 2026-12-01 |
 |---|---|
-| Versión documental | 1.3.0 |
+| Versión documental | 1.4.0 |
 | Total de tareas | 30 |
-| Completed | 25 |
+| Completed | 26 |
 | In Progress | 0 |
-| Not Started | 5 |
-| Avance por conteo del plan completo | 25/30 = 83,3% |
-| Implementación de aplicación destino | Fases 0–6 completas (T00–T24) verificadas en local; siguiente: Fase 7 (T25 consolidación de suites y calidad automatizada) |
+| Not Started | 4 |
+| Avance por conteo del plan completo | 26/30 = 86,7% |
+| Implementación de aplicación destino | Fases 0–6 completas + T25 completada en local; siguiente: T26 (carga, costo y aceptación institucional) |
 
-Los entregables terminados son **Fases 0–6 completas (T00–T24)**. El porcentaje no representa esfuerzo ni funcionalidades migradas a la app Web final. Las funciones de referencia no cuentan como tareas Firebase terminadas. Se trabaja hasta terminar el proyecto completo; las fases no son entregas MVP. Se inicia con datos nuevos y reglas anteriores. Presupuesto objetivo: $0; Blaze permitido sin autorización de cargos.
+Los entregables terminados son **Fases 0–6 completas (T00–T24) y T25 (calidad automatizada y CI)**. El porcentaje no representa esfuerzo ni funcionalidades migradas a la app Web final. Las funciones de referencia no cuentan como tareas Firebase terminadas. Se trabaja hasta terminar el proyecto completo; las fases no son entregas MVP. Se inicia con datos nuevos y reglas anteriores. Presupuesto objetivo: $0; Blaze permitido sin autorización de cargos.
 
 **Estados permitidos:** `Completed`, `In Progress`, `Not Started`. Cambiar un estado requiere evidencia; estar bloqueada no significa estar en progreso. Registrar el bloqueo en Notas. Prioridades Alta/Media/Baja son propuestas y deben validarse institucionalmente.
 
@@ -98,7 +98,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 
 | ID | Tarea | Prioridad | Estado | Notas / Entregable |
 |---|---|---|---|---|
-| T25 | Consolidar suites y calidad automatizada | Alta | Not Started | Dep. T06; cierre tras T24. Unitarias, integración, permisos, concurrencia y E2E adaptadas; lint, tipos, build; CI con fixtures seguros y sin producción |
+| T25 | Consolidar suites y calidad automatizada | Alta | Completed | Dep. T06; cierre tras T24. Guardas fail-closed de entorno sintético (`src/domain/quality/ci-guardrails.ts`), orquestador unificado con reinicio aislado de emuladores (`scripts/run-quality-suite.mjs`, `npm run test:quality:emulator`), smoke E2E extendido a T21–T24 y `superadmin` (`tests/browser/reports-and-superadmin.smoke.mjs`), manejo limpio `409` por contención en asignaciones y flujo CI sin credenciales de producción (`.github/workflows/ci.yml`). Verificado en vivo: `typecheck`, `lint`, `vitest` (65/65 en 14 archivos), `next build`, 12/12 pasos HTTP en emuladores (T07–T24 y `superadmin`), 2/2 suites E2E en Chromium escritorio/móvil y revisión independiente de CI/seguridad (`VERDICT: PASS`). Bitácora: [T25](../odd/tasks/t25-calidad-automatizada.md). |
 | T26 | Validar carga, costo y aceptación institucional | Alta | Not Started | Dep. T24–T25. Medir p95 y operaciones; comprobar objetivo $0 y margen de cuotas de todos los servicios; no declarar costo cero garantizado; UAT por responsables; auditoría de accesibilidad pertinente |
 | T27 | Preparar despliegue y observabilidad | Alta | Not Started | Dep. T04, T06, T10, T25. Validar hosting/ejecución compatibles con arquitectura y objetivo $0, incluyendo builds/artefactos/logs; región, IAM, secretos y controles de consumo. Si no es viable, resolver antes de desplegar; autorización remota explícita |
 | T28 | Ensayar restauración y reversión | Alta | Not Started | Dep. T24, T27. Runbook para nuevos datos con responsables, RPO/RTO y criterios; recuperación ensayada compatible con objetivo $0. No asumir gratuitos backup/PITR/restauración nativos de Firestore |
@@ -112,7 +112,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 
 T22 puede adelantarse con responsables de captura y no requiere esperar toda la UI; no implica acceso al origen. T25 debe crecer con cada módulo, no empezar al final; el estado global seguirá pendiente hasta configurar el entorno. T27 puede prepararse antes de UAT, pero no habilita el corte por sí sola.
 
-**Siguiente acción recomendada:** iniciar Fase 7 con **T25** (consolidar suites y calidad automatizada en un flujo reproducible y listo para CI).
+**Siguiente acción recomendada:** continuar la Fase 7 con **T26** (validar carga, costo $0, accesibilidad y paquete de aceptación institucional UAT).
 
 ## Criterio de actualización
 

@@ -336,7 +336,7 @@ test("T20 schedules separate university and work views on mobile", async t => {
   await wide.goto(base + "/horarios?group=" + id + "-external");
   await wide.getByRole("heading", { name: definedName }).waitFor();
   assert.equal(await wide.getByRole("button", { name: "Modo oscuro" }).getAttribute("aria-pressed"), "false");
-  assert.equal(await wide.locator(".schedule-theme").evaluate(el => getComputedStyle(el).getPropertyValue("--card").trim()), "#ffffff");
+  assert.match(await wide.locator(".schedule-theme").evaluate(el => getComputedStyle(el).getPropertyValue("--card").trim()), /^#fff(?:fff)?$/i);
   if (process.env.PLANNING_SCREENSHOTS) {
     await wide.screenshot({ path: process.env.PLANNING_SCREENSHOTS + "/schedules-desktop.png", fullPage: true });
   }

@@ -68,7 +68,8 @@ export async function mutateAssignment(actor: Actor, raw: unknown) {
       : db.collection("assignments").doc(input.assignmentId);
   const groupRef = db.collection("groups").doc(input.groupId);
   const correlationId = randomUUID();
-  return db.runTransaction(async (tx) => {
+  try {
+    return await db.runTransaction(async (tx) => {
     const read = async (collection: string, key: string) => (await tx.get(db.collection(collection).doc(key))).data();
     const group = liveGroup.safeParse((await tx.get(groupRef)).data());
     if (!group.success) return fail(404, "Grupo no disponible.");
@@ -264,7 +265,19 @@ export async function mutateAssignment(actor: Actor, raw: unknown) {
         }),
       },
     };
-  });
+  }, { maxAttempts: 8 });
+  } catch (err: unknown) {
+    const code = (err as { code?: unknown })?.code;
+    const msg = err instanceof Error ? err.message : String(err);
+    if (
+      code === 10 ||
+      code === 4 ||
+      /ABORTED|DEADLINE_EXCEEDED|contention|max attempts|lock timeout/i.test(msg)
+    ) {
+      return fail(409, "Conflicto de concurrencia al guardar la asignación. Intenta de nuevo.");
+    }
+    throw err;
+  }
 }
 
 export async function listGroupAssignments(actor: Actor, groupId: string) {

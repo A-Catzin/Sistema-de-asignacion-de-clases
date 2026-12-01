@@ -58,19 +58,19 @@ No copiar lockfile ni dependencias completas sin decidir runtime/compatibilidad.
 
 ### 2.4 Pruebas y comandos
 
-**No hay runner de aplicación en la raíz.** Los siguientes comandos existen solo en [`Migracion/referencia/codigo/package.json`](../Migracion/referencia/codigo/package.json); no son instrucciones para afirmar que el destino está configurado.
+Los runners oficiales de la aplicación destino viven en [`package.json`](../package.json) y se ejecutan únicamente con fixtures sintéticos (`demo-sistema-asignacion`) y emuladores locales en loopback (sin credenciales ni acceso a producción):
 
-| Comando anterior | Alcance / límite |
+| Comando | Alcance |
 |---|---|
-| `npm run lint` | ESLint del proyecto de referencia |
-| `npm run typecheck` | TypeScript sin emitir |
-| `npm test` | Lista explícita de seis archivos unitarios, no toda la carpeta |
-| `npm run test:integration` | Integración anterior, requiere infraestructura Supabase |
-| `npm run test:rls`, `test:audit`, `test:security` | Suites específicas del origen; sustituir infraestructura y contratos pertinentes |
-| `npm run test:e2e` | Playwright; requiere variables/servicios del origen |
-| `npm run build` | Compilación de referencia; no demuestra migración ni despliegue |
+| `npm run lint` | ESLint sobre el repositorio destino |
+| `npm run typecheck` | TypeScript estricto sin emitir (`tsc --noEmit`) |
+| `npm test` | Suite unitaria completa con Vitest (`tests/unit/`, 14 archivos) |
+| `npm run build` | Compilación de producción Next.js (App Router + Turbopack) |
+| `npm run test:integration:emulator` | Los 12 pasos HTTP de integración (auth, bootstrap, RBAC, `superadmin`, catálogos, planeación, concurrencia T17, cohortes, ciclos, horarios, reportes/CSV e inicio limpio) con reinicio aislado de emuladores |
+| `npm run test:e2e:emulator` | Las 2 suites E2E en Chromium escritorio/móvil (`tests/browser/planning.smoke.mjs` y `tests/browser/reports-and-superadmin.smoke.mjs`) |
+| `npm run test:quality:emulator` | Orquestación completa de `next build` (con variables de emulador) + 12 pasos HTTP + 2 suites E2E en emuladores desechables (`scripts/run-quality-suite.mjs`, replicado en `.github/workflows/ci.yml`) |
 
-Los scripts backup/import/env/migrations apuntan a archivos `scripts/` ausentes. No ejecutarlos como procedimiento válido ni reconstruirlos contra producción por suposición. El nuevo proyecto debe declarar sus runners propios y documentarlos antes de usarlos.
+Los comandos individuales por dominio (`test:auth:emulator`, `test:provisioning:emulator`, `test:academic:emulator`, `test:teachers:emulator`, `test:schedules:emulator`, `test:planning:emulator`, `test:reports:emulator`, `test:bootstrap:emulator`, `test:init:emulator`, `test:modules:emulator` y `seed:emulator`) se documentan en [LOCAL_DEV](LOCAL_DEV.md). Ningún script puede apuntar a proyectos fuera de `demo-*` ni aceptar credenciales de producción (`src/domain/quality/ci-guardrails.ts`).
 
 Disciplina para cambios de comportamiento:
 

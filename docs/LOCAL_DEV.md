@@ -77,7 +77,7 @@ En dos terminales desde la raíz:
    Con `npm run seed:emulator` se crean cuentas sintéticas locales (`DemoLocal123!`):
    - `superadmin@demo.local` (`superadmin`)
    - `admin@demo.local` (`admin`)
-   - `coord.sistemas@demo.local` y `coord.derecho@demo.local` (`coordinator`)
+   - `coord.isc@demo.local` y `coord.der@demo.local` (`coordinator`)
 
 ## Comandos de calidad y pruebas
 
@@ -95,6 +95,10 @@ npm run test:reports:emulator      # integración reportes, CSV 10 columnas, den
 npm run test:bootstrap:emulator    # integración bootstrap único de administrador inicial, carrera concurrente y alta limpia de coordinador
 npm run test:init:emulator         # integración inicialización limpia e idempotencia sin duplicados (T24)
 npm run test:modules:emulator      # integración jerarquía superadmin, bloqueo de módulos por rol, excepción por usuario y auditoría
+npm run test:planning:emulator     # integración T15–T20 (planeación, asignaciones, concurrencia, cohortes, ciclos y horarios)
+npm run test:integration:emulator  # ejecuta los 12 pasos HTTP de integración con reinicio aislado de emuladores
+npm run test:e2e:emulator          # ejecuta las 2 suites E2E en Chromium (escritorio/móvil) con reinicio aislado de emuladores
+npm run test:quality:emulator      # compila con variables de emulador y ejecuta los 14 pasos (12 HTTP + 2 E2E) de extremo a extremo
 npm run seed:emulator              # carga datos sintéticos locales en emuladores loopback (nunca producción; usar --reset para reiniciar)
 ```
 
