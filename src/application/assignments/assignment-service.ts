@@ -13,6 +13,10 @@ import {
 } from "@/domain/schedules/schedule-catalog";
 import { queueAuditEventInTransaction } from "@/infrastructure/audit/audit-store";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import {
+  isFirestoreContentionError,
+  runTransactionWithEmulatorRetry
+} from "@/infrastructure/firebase/query-utils";
 
 const id = z.string().regex(/^[a-z\d][a-z\d_-]{0,119}$/i);
 const hours = z.number().int().min(1).max(9900);
@@ -69,7 +73,7 @@ export async function mutateAssignment(actor: Actor, raw: unknown) {
   const groupRef = db.collection("groups").doc(input.groupId);
   const correlationId = randomUUID();
   try {
-    return await db.runTransaction(async (tx) => {
+    return await runTransactionWithEmulatorRetry(db, async (tx) => {
     const read = async (collection: string, key: string) => (await tx.get(db.collection(collection).doc(key))).data();
     const group = liveGroup.safeParse((await tx.get(groupRef)).data());
     if (!group.success) return fail(404, "Grupo no disponible.");
@@ -265,15 +269,9 @@ export async function mutateAssignment(actor: Actor, raw: unknown) {
         }),
       },
     };
-  }, { maxAttempts: 8 });
+  });
   } catch (err: unknown) {
-    const code = (err as { code?: unknown })?.code;
-    const msg = err instanceof Error ? err.message : String(err);
-    if (
-      code === 10 ||
-      code === 4 ||
-      /ABORTED|DEADLINE_EXCEEDED|contention|max attempts|lock timeout/i.test(msg)
-    ) {
+    if (isFirestoreContentionError(err)) {
       return fail(409, "Conflicto de concurrencia al guardar la asignación. Intenta de nuevo.");
     }
     throw err;

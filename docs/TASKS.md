@@ -4,13 +4,13 @@
 
 | Métrica | Valor al 2026-12-01 |
 |---|---|
-| Versión documental | 1.4.0 |
+| Versión documental | 1.5.0 |
 | Total de tareas | 30 |
 | Completed | 26 |
-| In Progress | 0 |
-| Not Started | 4 |
-| Avance por conteo del plan completo | 26/30 = 86,7% |
-| Implementación de aplicación destino | Fases 0–6 completas + T25 completada en local; siguiente: T26 (carga, costo y aceptación institucional) |
+| In Progress | 1 |
+| Not Started | 3 |
+| Avance por conteo del plan completo | 26/30 = 86,7% (1 en progreso pendiente de firma UAT institucional) |
+| Implementación de aplicación destino | Fases 0–6 + T25 completas; T26 validada técnicamente en local (pendiente firma UAT humana); siguiente: T27 |
 
 Los entregables terminados son **Fases 0–6 completas (T00–T24) y T25 (calidad automatizada y CI)**. El porcentaje no representa esfuerzo ni funcionalidades migradas a la app Web final. Las funciones de referencia no cuentan como tareas Firebase terminadas. Se trabaja hasta terminar el proyecto completo; las fases no son entregas MVP. Se inicia con datos nuevos y reglas anteriores. Presupuesto objetivo: $0; Blaze permitido sin autorización de cargos.
 
@@ -99,7 +99,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 | ID | Tarea | Prioridad | Estado | Notas / Entregable |
 |---|---|---|---|---|
 | T25 | Consolidar suites y calidad automatizada | Alta | Completed | Dep. T06; cierre tras T24. Guardas fail-closed de entorno sintético (`src/domain/quality/ci-guardrails.ts`), orquestador unificado con reinicio aislado de emuladores (`scripts/run-quality-suite.mjs`, `npm run test:quality:emulator`), smoke E2E extendido a T21–T24 y `superadmin` (`tests/browser/reports-and-superadmin.smoke.mjs`), manejo limpio `409` por contención en asignaciones y flujo CI sin credenciales de producción (`.github/workflows/ci.yml`). Verificado en vivo: `typecheck`, `lint`, `vitest` (65/65 en 14 archivos), `next build`, 12/12 pasos HTTP en emuladores (T07–T24 y `superadmin`), 2/2 suites E2E en Chromium escritorio/móvil y revisión independiente de CI/seguridad (`VERDICT: PASS`). Bitácora: [T25](../odd/tasks/t25-calidad-automatizada.md). |
-| T26 | Validar carga, costo y aceptación institucional | Alta | Not Started | Dep. T24–T25. Medir p95 y operaciones; comprobar objetivo $0 y margen de cuotas de todos los servicios; no declarar costo cero garantizado; UAT por responsables; auditoría de accesibilidad pertinente |
+| T26 | Validar carga, costo y aceptación institucional | Alta | In Progress | Dep. T24–T25. Evidencia técnica completada en [LOAD_AND_COST_VALIDATION](LOAD_AND_COST_VALIDATION.md) y guía UAT en [UAT_CHECKLIST](UAT_CHECKLIST.md): optimización de lecturas acotadas para coordinadores (`~10×–100×` menos lecturas en `teacher-service`, `report-service` e `incomplete-data-service`, revisión independiente `VERDICT: PASS`), manejo limpio `409` por contención transaccional, benchmark sintético `npm run test:load:emulator` (`1 100` grupos / `5 500` asignaciones / `30` usuarios, `0` HTTP 500 en 6 y 15 concurrentes), modelo multi-servicio `$0` sin declaración de gratuidad garantizada (`quota-calculator.ts`), auditoría Chromium WCAG 2.2 AA/móvil en 11 rutas (`test:a11y:emulator`) y `15/15` pasos en `test:quality:emulator`. **Pendiente para `Completed`:** ejecución y firma UAT humana por los responsables institucionales (`T27` y `T28` quedan desbloqueadas). Bitácora: [T26](../odd/tasks/t26-carga-costo-uat.md). |
 | T27 | Preparar despliegue y observabilidad | Alta | Not Started | Dep. T04, T06, T10, T25. Validar hosting/ejecución compatibles con arquitectura y objetivo $0, incluyendo builds/artefactos/logs; región, IAM, secretos y controles de consumo. Si no es viable, resolver antes de desplegar; autorización remota explícita |
 | T28 | Ensayar restauración y reversión | Alta | Not Started | Dep. T24, T27. Runbook para nuevos datos con responsables, RPO/RTO y criterios; recuperación ensayada compatible con objetivo $0. No asumir gratuitos backup/PITR/restauración nativos de Firestore |
 | T29 | Ejecutar puesta en marcha y estabilización autorizadas | Alta | Not Started | Dep. T26–T28. Aprobación explícita, datos/cuentas nuevos, recuperación probada, controles de consumo y monitoreo. No hay corte ni retiro de origen dentro de este alcance |
@@ -112,7 +112,7 @@ Para revisar avances ejecutables, consultar el [plan de MVP interno y demostraci
 
 T22 puede adelantarse con responsables de captura y no requiere esperar toda la UI; no implica acceso al origen. T25 debe crecer con cada módulo, no empezar al final; el estado global seguirá pendiente hasta configurar el entorno. T27 puede prepararse antes de UAT, pero no habilita el corte por sí sola.
 
-**Siguiente acción recomendada:** continuar la Fase 7 con **T26** (validar carga, costo $0, accesibilidad y paquete de aceptación institucional UAT).
+**Siguiente acción recomendada:** continuar la Fase 7 con **T27** (preparar despliegue, `firestore.indexes.json` y observabilidad/controles de consumo bajo objetivo `$0`, sin crear recursos remotos sin autorización explícita); cerrar T26 a `Completed` en cuanto los responsables firmen [UAT_CHECKLIST](UAT_CHECKLIST.md).
 
 ## Criterio de actualización
 

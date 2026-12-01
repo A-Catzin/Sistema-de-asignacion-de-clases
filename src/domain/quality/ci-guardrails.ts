@@ -133,6 +133,13 @@ export const E2E_SUITE_STEPS: readonly QualitySuiteStep[] = [
     command: "node",
     args: ["--test", "tests/browser/reports-and-superadmin.smoke.mjs"],
     resetBefore: true
+  },
+  {
+    id: "e2e-a11y-responsive",
+    label: "E2E Chromium WCAG 2.2 AA contrast, semantics, keyboard & mobile responsiveness (T26)",
+    command: "node",
+    args: ["--test", "tests/browser/accessibility-and-responsive.smoke.mjs"],
+    resetBefore: true
   }
 ];
 

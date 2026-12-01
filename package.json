@@ -21,6 +21,8 @@
     "test:planning:emulator": "node --test tests/integration/planning-persistence.integration.ts",
     "test:integration:emulator": "firebase emulators:exec --only auth,firestore --project demo-sistema-asignacion \"node scripts/run-quality-suite.mjs --mode=integration\"",
     "test:e2e:emulator": "firebase emulators:exec --only auth,firestore --project demo-sistema-asignacion \"node scripts/run-quality-suite.mjs --mode=e2e\"",
+    "test:a11y:emulator": "firebase emulators:exec --only auth,firestore --project demo-sistema-asignacion \"node scripts/run-quality-suite.mjs --mode=e2e --only=e2e-a11y-responsive\"",
+    "test:load:emulator": "firebase emulators:exec --only auth,firestore --project demo-sistema-asignacion \"node scripts/benchmark-t26.mjs\"",
     "test:quality:emulator": "firebase emulators:exec --only auth,firestore --project demo-sistema-asignacion \"node scripts/run-quality-suite.mjs --mode=all --with-build\"",
     "seed:emulator": "node scripts/seed-emulator.ts",
     "emulators:start": "firebase emulators:start --only auth,firestore --project demo-sistema-asignacion"

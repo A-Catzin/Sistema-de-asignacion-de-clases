@@ -19,25 +19,16 @@ firebase setup:emulators:firestore
 1. Instalar dependencias desde la raíz del repositorio:
 
    ```sh
-   npm install
+   npm ci
    ```
 
-2. Crear `.env.local` en la raíz (ignorado por Git; no guardar secretos en el repositorio) con los valores locales para emuladores:
+2. Copiar la [plantilla para emuladores](../.env.emulator.example) si aún no existe `.env.local`:
 
    ```sh
-   cat <<'EOF' > .env.local
-   NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-sistema-asignacion
-   NEXT_PUBLIC_FIREBASE_API_KEY=demo-local-api-key
-   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=demo-sistema-asignacion.firebaseapp.com
-   NEXT_PUBLIC_FIREBASE_APP_ID=1:000000000000:web:localdemo
-   NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true
-   NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
-
-   FIREBASE_PROJECT_ID=demo-sistema-asignacion
-   FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
-   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
-   EOF
+   test -f .env.local || cp .env.emulator.example .env.local
    ```
+
+   Si el archivo ya existe, verificar que apunte a los emuladores antes de iniciar. Git ignora `.env.local`; no guardar secretos en la plantilla.
 
    Estas variables apuntan al proyecto sintético `demo-sistema-asignacion` y a direcciones loopback (`127.0.0.1:9099` para Auth y `127.0.0.1:8080` para Firestore).
 
@@ -97,8 +88,10 @@ npm run test:init:emulator         # integración inicialización limpia e idemp
 npm run test:modules:emulator      # integración jerarquía superadmin, bloqueo de módulos por rol, excepción por usuario y auditoría
 npm run test:planning:emulator     # integración T15–T20 (planeación, asignaciones, concurrencia, cohortes, ciclos y horarios)
 npm run test:integration:emulator  # ejecuta los 12 pasos HTTP de integración con reinicio aislado de emuladores
-npm run test:e2e:emulator          # ejecuta las 2 suites E2E en Chromium (escritorio/móvil) con reinicio aislado de emuladores
-npm run test:quality:emulator      # compila con variables de emulador y ejecuta los 14 pasos (12 HTTP + 2 E2E) de extremo a extremo
+npm run test:e2e:emulator          # ejecuta las 3 suites E2E en Chromium (escritorio/móvil y accesibilidad) con reinicio aislado de emuladores
+npm run test:a11y:emulator         # auditoría automatizada WCAG 2.2 AA, teclado, fallback tipográfico K10 y vista móvil en las 11 rutas (T26)
+npm run test:load:emulator         # benchmark sintético AC40 (1 100 grupos, 5 500 asignaciones, 30 usuarios, 6 y 15 concurrentes) (T26)
+npm run test:quality:emulator      # compila con variables de emulador y ejecuta los 15 pasos (12 HTTP + 3 E2E) de extremo a extremo
 npm run seed:emulator              # carga datos sintéticos locales en emuladores loopback (nunca producción; usar --reset para reiniciar)
 ```
 

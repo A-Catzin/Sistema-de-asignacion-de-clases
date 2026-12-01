@@ -76,9 +76,9 @@ describe("CI & synthetic emulator guardrails (T25)", () => {
     }
   });
 
-  it("registers all 12 isolated HTTP integration steps and 2 browser E2E suites with clean reset", () => {
+  it("registers all 12 isolated HTTP integration steps and 3 browser E2E suites with clean reset", () => {
     expect(INTEGRATION_SUITE_STEPS).toHaveLength(12);
-    expect(E2E_SUITE_STEPS).toHaveLength(2);
+    expect(E2E_SUITE_STEPS).toHaveLength(3);
 
     const allSteps = [...INTEGRATION_SUITE_STEPS, ...E2E_SUITE_STEPS];
     const ids = new Set(allSteps.map((step) => step.id));
@@ -106,5 +106,6 @@ describe("CI & synthetic emulator guardrails (T25)", () => {
     expect(joinedArgs.some((a) => a.includes("clean-initialization.integration.ts"))).toBe(true);
     expect(joinedArgs.some((a) => a.includes("tests/browser/planning.smoke.mjs"))).toBe(true);
     expect(joinedArgs.some((a) => a.includes("tests/browser/reports-and-superadmin.smoke.mjs"))).toBe(true);
+    expect(joinedArgs.some((a) => a.includes("tests/browser/accessibility-and-responsive.smoke.mjs"))).toBe(true);
   });
 });

@@ -14,10 +14,13 @@ const require = createRequire(import.meta.url);
 function parseArgs(argv) {
   let mode = "all";
   let withBuild = false;
+  let onlyId = null;
 
   for (const arg of argv) {
     if (arg.startsWith("--mode=")) {
       mode = arg.slice("--mode=".length);
+    } else if (arg.startsWith("--only=")) {
+      onlyId = arg.slice("--only=".length).trim();
     } else if (arg === "--with-build") {
       withBuild = true;
     } else {
@@ -29,7 +32,7 @@ function parseArgs(argv) {
     throw new Error(`Invalid --mode="${mode}". Expected integration, e2e, or all.`);
   }
 
-  return { mode, withBuild };
+  return { mode, withBuild, onlyId };
 }
 
 function resolvePlaywrightModule(env) {
@@ -153,7 +156,7 @@ function runStep(step, env) {
 }
 
 async function main() {
-  const { mode, withBuild } = parseArgs(process.argv.slice(2));
+  const { mode, withBuild, onlyId } = parseArgs(process.argv.slice(2));
 
   const projectId = process.env.FIREBASE_PROJECT_ID || "demo-sistema-asignacion";
   const publicProjectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || projectId;
@@ -196,12 +199,18 @@ async function main() {
     process.exit(1);
   }
 
-  const steps =
+  const allStepsForMode =
     mode === "integration"
       ? INTEGRATION_SUITE_STEPS
       : mode === "e2e"
         ? E2E_SUITE_STEPS
         : [...INTEGRATION_SUITE_STEPS, ...E2E_SUITE_STEPS];
+
+  const steps = onlyId ? allStepsForMode.filter((s) => s.id === onlyId) : allStepsForMode;
+  if (steps.length === 0) {
+    console.error(`No quality suite steps matched --mode=${mode}${onlyId ? ` --only=${onlyId}` : ""}.`);
+    process.exit(1);
+  }
 
   if (mode === "e2e" || mode === "all") {
     const playwrightModule = resolvePlaywrightModule(runEnv);

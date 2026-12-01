@@ -13,6 +13,7 @@ import { checkGroupFinalization } from "@/domain/groups/group-finalization";
 import { normalizeIsoDateList, validateCycleModuleSchedule } from "@/domain/schedules/schedule-catalog";
 import { queueAuditEventInTransaction } from "@/infrastructure/audit/audit-store";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import { isFirestoreContentionError } from "@/infrastructure/firebase/query-utils";
 
 const documentId = z.string().regex(/^[a-z\d][a-z\d_-]{0,119}$/i);
 const statuses = z.enum(["draft", "review", "final", "archived"]);
@@ -398,13 +399,20 @@ export async function readDeletedGroupHistory(actor: NonNullable<ActorScope>, gr
 export async function executePlanningCommand(actor: NonNullable<ActorScope>, body: unknown, correlationId = randomUUID()) {
   const parsed = command.safeParse(body);
   if (!parsed.success) return failure(400, "invalid-planning-input", "Revisa los datos de planificación.");
-  if (parsed.data.action === "create-cycle") return createCycle(actor, parsed.data, correlationId);
-  if (parsed.data.action === "create-group") return createGroup(actor, parsed.data, correlationId);
-  if (parsed.data.action === "add-group-subject" || parsed.data.action === "remove-group-subject") return changeMembership(actor, parsed.data, correlationId);
-  if (parsed.data.action === "delete-group") return deleteGroup(actor, parsed.data.groupId, correlationId);
-  if (parsed.data.action === "update-group") return updateGroup(actor, parsed.data, correlationId);
-  if (parsed.data.action === "transition-group") return transitionGroup(actor, parsed.data, correlationId);
-  return editGroupSubject(actor, parsed.data, correlationId);
+  try {
+    if (parsed.data.action === "create-cycle") return await createCycle(actor, parsed.data, correlationId);
+    if (parsed.data.action === "create-group") return await createGroup(actor, parsed.data, correlationId);
+    if (parsed.data.action === "add-group-subject" || parsed.data.action === "remove-group-subject") return await changeMembership(actor, parsed.data, correlationId);
+    if (parsed.data.action === "delete-group") return await deleteGroup(actor, parsed.data.groupId, correlationId);
+    if (parsed.data.action === "update-group") return await updateGroup(actor, parsed.data, correlationId);
+    if (parsed.data.action === "transition-group") return await transitionGroup(actor, parsed.data, correlationId);
+    return await editGroupSubject(actor, parsed.data, correlationId);
+  } catch (err: unknown) {
+    if (isFirestoreContentionError(err)) {
+      return failure(409, "conflict-contention", "Conflicto de concurrencia en planificación. Intenta de nuevo.");
+    }
+    throw err;
+  }
 }
 
 export async function getPlanningGroup(actor: NonNullable<ActorScope>, groupId: unknown) {

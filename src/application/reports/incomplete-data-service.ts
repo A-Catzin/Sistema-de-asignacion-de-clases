@@ -18,6 +18,7 @@ import {
 } from "@/domain/reports/incomplete-data";
 import { type ScheduleModule } from "@/domain/schedules/schedule-catalog";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import { getDocsById, queryWhereIn } from "@/infrastructure/firebase/query-utils";
 import { isAdminRole } from "@/lib/auth/session-policy";
 
 export type IncompleteDataFailure = {
@@ -41,42 +42,144 @@ export async function getIncompleteData(
   }
 
   const db = getAdminFirestore();
-  const [
-    teachersSnap,
-    teacherProfilesSnap,
-    subjectsSnap,
-    subjectReqsSnap,
-    careersSnap,
-    groupsSnap,
-    groupSubjectsSnap,
-    assignmentsSnap,
-    blocksSnap,
-    coordCareersSnap,
-    coordinatorsSnap
-  ] = await Promise.all([
-    db.collection("teachers").get(),
-    db.collection("teacherAvailableProfiles").get(),
-    db.collection("subjects").get(),
-    db.collection("subjectRequirements").get(),
-    db.collection("careers").get(),
-    db.collection("groups").get(),
-    db.collection("groupSubjects").get(),
-    db.collection("assignments").where("status", "==", "active").get(),
-    db.collection("scheduleBlocks").get(),
-    db.collection("coordinatorCareers").get(),
-    db.collection("coordinators").get()
-  ]);
-
   const isAdmin = isAdminRole(actor!.role);
   const allowedCareerIds = new Set(actor!.careerIds);
   const allowedTeacherIds = new Set(actor!.teacherIds);
 
+  type DocLike = { id: string; data: () => Record<string, unknown> };
+  let teacherDocs: DocLike[];
+  let teacherProfileDocs: DocLike[];
+  let subjectDocs: DocLike[];
+  let subjectReqDocs: DocLike[];
+  let careerDocs: DocLike[];
+  let groupDocs: DocLike[];
+  let groupSubjectDocs: DocLike[];
+  let assignmentDocs: DocLike[];
+  let blockDocs: DocLike[];
+  let coordCareerDocs: DocLike[];
+  let coordinatorDocs: DocLike[];
+
+  if (isAdmin) {
+    const [
+      teachersSnap,
+      teacherProfilesSnap,
+      subjectsSnap,
+      subjectReqsSnap,
+      careersSnap,
+      groupsSnap,
+      groupSubjectsSnap,
+      assignmentsSnap,
+      blocksSnap,
+      coordCareersSnap,
+      coordinatorsSnap
+    ] = await Promise.all([
+      db.collection("teachers").get(),
+      db.collection("teacherAvailableProfiles").get(),
+      db.collection("subjects").get(),
+      db.collection("subjectRequirements").get(),
+      db.collection("careers").get(),
+      db.collection("groups").get(),
+      db.collection("groupSubjects").get(),
+      db.collection("assignments").where("status", "==", "active").get(),
+      db.collection("scheduleBlocks").get(),
+      db.collection("coordinatorCareers").get(),
+      db.collection("coordinators").get()
+    ]);
+
+    teacherDocs = teachersSnap.docs;
+    teacherProfileDocs = teacherProfilesSnap.docs;
+    subjectDocs = subjectsSnap.docs;
+    subjectReqDocs = subjectReqsSnap.docs;
+    careerDocs = careersSnap.docs;
+    groupDocs = groupsSnap.docs;
+    groupSubjectDocs = groupSubjectsSnap.docs;
+    assignmentDocs = assignmentsSnap.docs;
+    blockDocs = blocksSnap.docs;
+    coordCareerDocs = coordCareersSnap.docs;
+    coordinatorDocs = coordinatorsSnap.docs;
+  } else {
+    const scopedCareerIds = actor!.careerIds;
+    const scopedTeacherIds = actor!.teacherIds;
+
+    const [
+      scopedTeachers,
+      scopedTeacherProfiles,
+      scopedSubjects,
+      scopedCareers,
+      scopedGroups,
+      coordCareersSnap,
+      coordinatorsSnap
+    ] = await Promise.all([
+      getDocsById(db, "teachers", scopedTeacherIds),
+      queryWhereIn(db.collection("teacherAvailableProfiles"), "teacherId", scopedTeacherIds),
+      queryWhereIn(db.collection("subjects"), "careerId", scopedCareerIds),
+      getDocsById(db, "careers", scopedCareerIds),
+      queryWhereIn(db.collection("groups"), "careerId", scopedCareerIds),
+      db.collection("coordinatorCareers").get(),
+      db.collection("coordinators").get()
+    ]);
+
+    const scopedSubjectIds = scopedSubjects.map((doc) => doc.id);
+    const scopedGroupIds = scopedGroups.map((doc) => doc.id);
+
+    const [scopedSubjectReqs, scopedGroupSubjects, byTeacherAsg, byGroupAsg] = await Promise.all([
+      queryWhereIn(db.collection("subjectRequirements"), "subjectId", scopedSubjectIds),
+      queryWhereIn(db.collection("groupSubjects"), "groupId", scopedGroupIds),
+      queryWhereIn(db.collection("assignments"), "teacherId", scopedTeacherIds, (q) =>
+        q.where("status", "==", "active")
+      ),
+      queryWhereIn(db.collection("assignments"), "groupId", scopedGroupIds, (q) =>
+        q.where("status", "==", "active")
+      )
+    ]);
+
+    const mergedAsg = new Map<string, DocLike>();
+    for (const doc of [...byTeacherAsg, ...byGroupAsg]) {
+      mergedAsg.set(doc.id, doc);
+    }
+    assignmentDocs = [...mergedAsg.values()];
+
+    const blockIds = new Set<string>();
+    const extraTeacherIds = new Set<string>();
+    const loadedTeacherIds = new Set(scopedTeachers.map((doc) => doc.id));
+    for (const doc of assignmentDocs) {
+      const data = doc.data();
+      if (typeof data.scheduleBlockId === "string" && data.scheduleBlockId) {
+        blockIds.add(data.scheduleBlockId);
+      }
+      if (
+        typeof data.teacherId === "string" &&
+        data.teacherId &&
+        !loadedTeacherIds.has(data.teacherId)
+      ) {
+        extraTeacherIds.add(data.teacherId);
+      }
+    }
+
+    const [scopedBlocks, extraTeachers, extraTeacherProfiles] = await Promise.all([
+      getDocsById(db, "scheduleBlocks", [...blockIds]),
+      getDocsById(db, "teachers", [...extraTeacherIds]),
+      queryWhereIn(db.collection("teacherAvailableProfiles"), "teacherId", [...extraTeacherIds])
+    ]);
+
+    teacherDocs = [...scopedTeachers, ...extraTeachers];
+    teacherProfileDocs = [...scopedTeacherProfiles, ...extraTeacherProfiles];
+    subjectDocs = scopedSubjects;
+    subjectReqDocs = scopedSubjectReqs;
+    careerDocs = scopedCareers;
+    groupDocs = scopedGroups;
+    groupSubjectDocs = scopedGroupSubjects;
+    blockDocs = scopedBlocks;
+    coordCareerDocs = coordCareersSnap.docs;
+    coordinatorDocs = coordinatorsSnap.docs;
+  }
+
   const coordinatorNameById = new Map<string, string>(
-    coordinatorsSnap.docs.map((doc) => [doc.id, String(doc.data().name ?? doc.id)])
+    coordinatorDocs.map((doc) => [doc.id, String(doc.data().name ?? doc.id)])
   );
 
   const careerCoordinatorByCareerId = new Map<string, { id: string; name: string }>();
-  for (const doc of coordCareersSnap.docs) {
+  for (const doc of coordCareerDocs) {
     const careerId = String(doc.data().careerId ?? "");
     const coordinatorId = String(doc.data().coordinatorId ?? "");
     if (!careerId || !coordinatorId) continue;
@@ -87,14 +190,14 @@ export async function getIncompleteData(
   }
 
   const careerLabelById = new Map<string, string>(
-    careersSnap.docs.map((doc) => {
+    careerDocs.map((doc) => {
       const data = doc.data();
       return [doc.id, String(data.code ?? data.name ?? doc.id)];
     })
   );
 
   const teacherProfilesById = new Map<string, string[]>();
-  for (const doc of teacherProfilesSnap.docs) {
+  for (const doc of teacherProfileDocs) {
     const teacherId = String(doc.data().teacherId ?? "");
     const profileCode = String(doc.data().profileCode ?? "");
     if (!teacherId || !profileCode) continue;
@@ -104,7 +207,7 @@ export async function getIncompleteData(
   }
 
   const subjectReqsById = new Map<string, string[]>();
-  for (const doc of subjectReqsSnap.docs) {
+  for (const doc of subjectReqDocs) {
     const subjectId = String(doc.data().subjectId ?? "");
     const profileCode = String(doc.data().profileCode ?? "");
     if (!subjectId || !profileCode) continue;
@@ -114,7 +217,7 @@ export async function getIncompleteData(
   }
 
   const activeAssignedByTeacherId = new Map<string, number>();
-  for (const doc of assignmentsSnap.docs) {
+  for (const doc of assignmentDocs) {
     const data = doc.data();
     const teacherId = typeof data.teacherId === "string" ? data.teacherId : "";
     const hours = Number(data.assignedHoursHundredths ?? 0);
@@ -126,9 +229,9 @@ export async function getIncompleteData(
   }
 
   const teacherMap = new Map<string, Record<string, unknown>>(
-    teachersSnap.docs.map((doc) => [doc.id, doc.data()])
+    teacherDocs.map((doc) => [doc.id, doc.data()])
   );
-  const teachers: IncompleteTeacherInput[] = teachersSnap.docs
+  const teachers: IncompleteTeacherInput[] = teacherDocs
     .filter((doc) => isAdmin || allowedTeacherIds.has(doc.id))
     .map((doc) => {
       const data = doc.data();
@@ -148,9 +251,9 @@ export async function getIncompleteData(
     });
 
   const subjectMap = new Map<string, Record<string, unknown>>(
-    subjectsSnap.docs.map((doc) => [doc.id, doc.data()])
+    subjectDocs.map((doc) => [doc.id, doc.data()])
   );
-  const subjects: IncompleteSubjectInput[] = subjectsSnap.docs
+  const subjects: IncompleteSubjectInput[] = subjectDocs
     .filter((doc) => isAdmin || allowedCareerIds.has(String(doc.data().careerId ?? "")))
     .map((doc) => {
       const data = doc.data();
@@ -170,7 +273,7 @@ export async function getIncompleteData(
 
   const groupSubjectsByGroupId = new Map<string, IncompleteGroupSubjectInput[]>();
   const groupSubjectMap = new Map<string, Record<string, unknown>>();
-  for (const doc of groupSubjectsSnap.docs) {
+  for (const doc of groupSubjectDocs) {
     const data = doc.data();
     groupSubjectMap.set(doc.id, data);
     if (data.status !== "active") continue;
@@ -190,9 +293,9 @@ export async function getIncompleteData(
   }
 
   const groupMap = new Map<string, Record<string, unknown>>(
-    groupsSnap.docs.map((doc) => [doc.id, doc.data()])
+    groupDocs.map((doc) => [doc.id, doc.data()])
   );
-  const groups: IncompleteGroupInput[] = groupsSnap.docs
+  const groups: IncompleteGroupInput[] = groupDocs
     .filter((doc) => isAdmin || allowedCareerIds.has(String(doc.data().careerId ?? "")))
     .map((doc) => {
       const data = doc.data();
@@ -213,10 +316,10 @@ export async function getIncompleteData(
     });
 
   const blockMap = new Map<string, Record<string, unknown>>(
-    blocksSnap.docs.map((doc) => [doc.id, doc.data()])
+    blockDocs.map((doc) => [doc.id, doc.data()])
   );
 
-  const assignments: IncompleteAssignmentInput[] = assignmentsSnap.docs
+  const assignments: IncompleteAssignmentInput[] = assignmentDocs
     .filter((doc) => {
       const data = doc.data();
       const group = groupMap.get(String(data.groupId ?? ""));

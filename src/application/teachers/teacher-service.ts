@@ -24,6 +24,7 @@ import {
 } from "@/domain/teachers/teacher-catalog";
 import { queueAuditEventInTransaction } from "@/infrastructure/audit/audit-store";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import { getDocsById, queryWhereIn } from "@/infrastructure/firebase/query-utils";
 import { isAdminRole } from "@/lib/auth/session-policy";
 
 export type TeacherFailure = {
@@ -163,28 +164,82 @@ export async function listTeachers(
   }
 
   const db = getAdminFirestore();
-  const [
-    teachersSnap,
-    profilesSnap,
-    coordTeachersSnap,
-    coordinatorsSnap,
-    coordCareersSnap,
-    groupsSnap,
-    activeAssignmentsSnap
-  ] = await Promise.all([
-    db.collection("teachers").get(),
-    db.collection("teacherAvailableProfiles").get(),
-    db.collection("coordinatorTeachers").get(),
-    db.collection("coordinators").get(),
-    db.collection("coordinatorCareers").get(),
-    db.collection("groups").get(),
-    db.collection("assignments").where("status", "==", "active").get()
-  ]);
+  const isAdmin = isAdminRole(actor!.role);
+
+  let teacherDocs: Array<{ id: string; data: () => Record<string, unknown> }>;
+  let profileDocs: Array<{ id: string; data: () => Record<string, unknown> }>;
+  let coordTeacherDocs: Array<{ id: string; data: () => Record<string, unknown> }>;
+  let coordinatorDocs: Array<{ id: string; data: () => Record<string, unknown> }>;
+  let coordCareerDocs: Array<{ id: string; data: () => Record<string, unknown> }>;
+  let groupDocs: Array<{ id: string; data: () => Record<string, unknown> }>;
+  let activeAssignmentDocs: Array<{ id: string; data: () => Record<string, unknown> }>;
+
+  if (isAdmin) {
+    const [
+      teachersSnap,
+      profilesSnap,
+      coordTeachersSnap,
+      coordinatorsSnap,
+      coordCareersSnap,
+      groupsSnap,
+      activeAssignmentsSnap
+    ] = await Promise.all([
+      db.collection("teachers").get(),
+      db.collection("teacherAvailableProfiles").get(),
+      db.collection("coordinatorTeachers").get(),
+      db.collection("coordinators").get(),
+      db.collection("coordinatorCareers").get(),
+      db.collection("groups").get(),
+      db.collection("assignments").where("status", "==", "active").get()
+    ]);
+
+    teacherDocs = teachersSnap.docs;
+    profileDocs = profilesSnap.docs;
+    coordTeacherDocs = coordTeachersSnap.docs;
+    coordinatorDocs = coordinatorsSnap.docs;
+    coordCareerDocs = coordCareersSnap.docs;
+    groupDocs = groupsSnap.docs;
+    activeAssignmentDocs = activeAssignmentsSnap.docs;
+  } else {
+    const scopedTeacherIds = actor!.teacherIds;
+    const [
+      scopedTeachers,
+      scopedProfiles,
+      scopedCoordTeachers,
+      coordinatorsSnap,
+      coordCareersSnap,
+      scopedAssignments
+    ] = await Promise.all([
+      getDocsById(db, "teachers", scopedTeacherIds),
+      queryWhereIn(db.collection("teacherAvailableProfiles"), "teacherId", scopedTeacherIds),
+      queryWhereIn(db.collection("coordinatorTeachers"), "teacherId", scopedTeacherIds),
+      db.collection("coordinators").get(),
+      db.collection("coordinatorCareers").get(),
+      queryWhereIn(db.collection("assignments"), "teacherId", scopedTeacherIds, (q) =>
+        q.where("status", "==", "active")
+      )
+    ]);
+
+    const referencedGroupIds = scopedAssignments
+      .map((doc) => {
+        const gId = doc.data().groupId;
+        return typeof gId === "string" ? gId : "";
+      })
+      .filter(Boolean);
+
+    groupDocs = await getDocsById(db, "groups", referencedGroupIds);
+    teacherDocs = scopedTeachers;
+    profileDocs = scopedProfiles;
+    coordTeacherDocs = scopedCoordTeachers;
+    coordinatorDocs = coordinatorsSnap.docs;
+    coordCareerDocs = coordCareersSnap.docs;
+    activeAssignmentDocs = scopedAssignments;
+  }
 
   const allowedTeacherIds = new Set(actor!.teacherIds);
-  const visibleTeacherDocs = teachersSnap.docs
+  const visibleTeacherDocs = teacherDocs
     .map((doc) => doc.data() as StoredTeacherDoc)
-    .filter((teacher) => isAdminRole(actor!.role) || allowedTeacherIds.has(teacher.id));
+    .filter((teacher) => isAdmin || allowedTeacherIds.has(teacher.id));
 
   if (visibleTeacherDocs.length === 0) {
     return { ok: true, teachers: [] };
@@ -193,7 +248,7 @@ export async function listTeachers(
   const visibleIdSet = new Set(visibleTeacherDocs.map((item) => item.id));
 
   const profilesByTeacher = new Map<string, string[]>();
-  for (const doc of profilesSnap.docs) {
+  for (const doc of profileDocs) {
     const data = doc.data() as { teacherId?: unknown; profileCode?: unknown };
     if (typeof data.teacherId !== "string" || typeof data.profileCode !== "string") continue;
     if (!visibleIdSet.has(data.teacherId)) continue;
@@ -204,7 +259,7 @@ export async function listTeachers(
 
   const coordinatorMetaById = new Map<string, { name: string; active: boolean }>();
   const coordinatorNameById = new Map<string, string>();
-  for (const doc of coordinatorsSnap.docs) {
+  for (const doc of coordinatorDocs) {
     const data = doc.data() as { name?: unknown; active?: unknown };
     const name = String(data.name ?? doc.id);
     coordinatorMetaById.set(doc.id, { name, active: data.active === true });
@@ -212,7 +267,7 @@ export async function listTeachers(
   }
 
   const coordIdsByTeacher = new Map<string, Set<string>>();
-  for (const doc of coordTeachersSnap.docs) {
+  for (const doc of coordTeacherDocs) {
     const data = doc.data() as { coordinatorId?: unknown; teacherId?: unknown };
     if (typeof data.coordinatorId !== "string" || typeof data.teacherId !== "string") continue;
     if (!visibleIdSet.has(data.teacherId)) continue;
@@ -222,7 +277,7 @@ export async function listTeachers(
   }
 
   const careerCoordinatorByCareerId = new Map<string, string>();
-  for (const doc of coordCareersSnap.docs) {
+  for (const doc of coordCareerDocs) {
     const data = doc.data() as { coordinatorId?: unknown; careerId?: unknown };
     if (typeof data.coordinatorId === "string" && typeof data.careerId === "string") {
       careerCoordinatorByCareerId.set(data.careerId, data.coordinatorId);
@@ -230,7 +285,7 @@ export async function listTeachers(
   }
 
   const groupCareerByGroupId = new Map<string, string>();
-  for (const doc of groupsSnap.docs) {
+  for (const doc of groupDocs) {
     const data = doc.data() as { careerId?: unknown };
     if (typeof data.careerId === "string" && data.careerId) {
       groupCareerByGroupId.set(doc.id, data.careerId);
@@ -238,7 +293,7 @@ export async function listTeachers(
   }
 
   const activeAssignments: AssignmentLoadInput[] = [];
-  for (const doc of activeAssignmentsSnap.docs) {
+  for (const doc of activeAssignmentDocs) {
     const data = doc.data() as {
       teacherId?: unknown;
       status?: unknown;

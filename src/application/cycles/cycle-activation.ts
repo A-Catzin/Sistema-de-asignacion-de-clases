@@ -6,6 +6,7 @@ import { buildAuditRecord } from "@/domain/audit/audit-catalog";
 import { canManageUsersAndAdminCatalogs, type ActorScope } from "@/domain/auth/authorization-policy";
 import { queueAuditEventInTransaction } from "@/infrastructure/audit/audit-store";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import { isFirestoreContentionError } from "@/infrastructure/firebase/query-utils";
 
 const id = z.string().regex(/^[a-z\d][a-z\d_-]{0,119}$/i);
 const request = z.object({ cycleId: id }).strict();
@@ -39,7 +40,8 @@ export async function activateAcademicCycle(actor: NonNullable<ActorScope>, raw:
   const correlationId = randomUUID();
   const startedAtIso = new Date().toISOString();
 
-  return db.runTransaction(async (tx) => {
+  try {
+    return await db.runTransaction(async (tx) => {
     const [lockRow, targetRow, jobRow, actives, flags] = await Promise.all([
       tx.get(lock),
       tx.get(target),
@@ -102,5 +104,11 @@ export async function activateAcademicCycle(actor: NonNullable<ActorScope>, raw:
       }),
     );
     return success(201, job);
-  });
+  }, { maxAttempts: 8 });
+  } catch (err: unknown) {
+    if (isFirestoreContentionError(err)) {
+      return conflict();
+    }
+    throw err;
+  }
 }

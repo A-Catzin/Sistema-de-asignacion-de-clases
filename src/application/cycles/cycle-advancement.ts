@@ -11,6 +11,7 @@ import {
 } from "@/domain/auth/authorization-policy";
 import { queueAuditEventInTransaction } from "@/infrastructure/audit/audit-store";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import { isFirestoreContentionError } from "@/infrastructure/firebase/query-utils";
 import { trackedJob } from "./cycle-activation";
 
 const id = z.string().regex(/^[a-z\d][a-z\d_-]{0,119}$/i);
@@ -201,7 +202,10 @@ export async function advanceAcademicCycle(actor: Actor, raw: unknown) {
   const ref = db.collection("cycleActivationJobs").doc(cycleId);
   const cohorts = db.collection("cohorts"),
     outcomes = ref.collection("outcomes");
-  return db.runTransaction(async (tx) => {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await db.runTransaction(
+        async (tx) => {
     const [jobRow, lock, cycle] = await tx.getAll(
       ref,
       db.collection("systemLocks").doc("activeAcademicCycle"),
@@ -250,7 +254,21 @@ export async function advanceAcademicCycle(actor: Actor, raw: unknown) {
     tx.set(outcomes.doc(target.id), outcome);
     tx.update(ref, next);
     return success(next, { ...outcome, cohortId: target.id });
-  });
+        },
+        { maxAttempts: 8 },
+      );
+    } catch (err: unknown) {
+      if (isFirestoreContentionError(err)) {
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
+          continue;
+        }
+        return failure(409, "conflict-contention", "El avance del ciclo está procesando otra solicitud.");
+      }
+      throw err;
+    }
+  }
+  return failure(409, "conflict-contention", "El avance del ciclo está procesando otra solicitud.");
 }
 
 export async function readCycleAdvancement(actor: Actor, cycleId: string) {

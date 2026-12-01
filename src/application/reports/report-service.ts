@@ -11,6 +11,7 @@ import {
   WEEKDAYS
 } from "@/domain/schedules/schedule-catalog";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import { getDocsById, queryWhereIn } from "@/infrastructure/firebase/query-utils";
 import { isAdminRole } from "@/lib/auth/session-policy";
 
 export type ReportGroupOption = Readonly<{
@@ -100,58 +101,139 @@ export async function getReportData(
     return { ok: true, rows: [], groups: [] };
   }
 
-  const assignmentsQuery = groupIdFilter
-    ? db
-        .collection("assignments")
-        .where("groupId", "==", groupIdFilter)
-        .where("status", "==", "active")
-    : db.collection("assignments").where("status", "==", "active");
-
-  const [
-    assignmentsSnap,
-    groupsSnap,
-    cyclesSnap,
-    careersSnap,
-    subjectsSnap,
-    teachersSnap,
-    blocksSnap,
-    classroomsSnap
-  ] = await Promise.all([
-    assignmentsQuery.get(),
-    db.collection("groups").get(),
-    db.collection("academicCycles").get(),
-    db.collection("careers").get(),
-    db.collection("subjects").get(),
-    db.collection("teachers").get(),
-    db.collection("scheduleBlocks").get(),
-    db.collection("classrooms").get()
-  ]);
-
+  const isAdmin = isAdminRole(actor!.role);
   const allowedCareers = new Set(actor!.careerIds);
+
+  type DocLike = { id: string; data: () => Record<string, unknown> };
+  let assignmentDocs: DocLike[];
+  let groupDocs: DocLike[];
+  let cycleDocs: DocLike[];
+  let careerDocs: DocLike[];
+  let subjectDocs: DocLike[];
+  let teacherDocs: DocLike[];
+  let blockDocs: DocLike[];
+  let classroomDocs: DocLike[];
+
+  if (isAdmin && !groupIdFilter) {
+    const [
+      assignmentsSnap,
+      groupsSnap,
+      cyclesSnap,
+      careersSnap,
+      subjectsSnap,
+      teachersSnap,
+      blocksSnap,
+      classroomsSnap
+    ] = await Promise.all([
+      db.collection("assignments").where("status", "==", "active").get(),
+      db.collection("groups").get(),
+      db.collection("academicCycles").get(),
+      db.collection("careers").get(),
+      db.collection("subjects").get(),
+      db.collection("teachers").get(),
+      db.collection("scheduleBlocks").get(),
+      db.collection("classrooms").get()
+    ]);
+
+    assignmentDocs = assignmentsSnap.docs;
+    groupDocs = groupsSnap.docs;
+    cycleDocs = cyclesSnap.docs;
+    careerDocs = careersSnap.docs;
+    subjectDocs = subjectsSnap.docs;
+    teacherDocs = teachersSnap.docs;
+    blockDocs = blocksSnap.docs;
+    classroomDocs = classroomsSnap.docs;
+  } else {
+    const groupsPromise: Promise<DocLike[]> = isAdmin
+      ? db.collection("groups").get().then((snap) => snap.docs)
+      : queryWhereIn(db.collection("groups"), "careerId", actor!.careerIds);
+
+    if (groupIdFilter) {
+      const [assignmentsSnap, scopedGroups] = await Promise.all([
+        db
+          .collection("assignments")
+          .where("groupId", "==", groupIdFilter)
+          .where("status", "==", "active")
+          .get(),
+        groupsPromise
+      ]);
+      assignmentDocs = assignmentsSnap.docs;
+      groupDocs = scopedGroups;
+    } else {
+      const scopedGroups = await groupsPromise;
+      groupDocs = scopedGroups;
+      const scopedGroupIds = scopedGroups.map((doc) => doc.id);
+
+      assignmentDocs = await queryWhereIn(
+        db.collection("assignments"),
+        "groupId",
+        scopedGroupIds,
+        (q) => q.where("status", "==", "active")
+      );
+    }
+
+    const cycleIds = new Set<string>();
+    const careerIds = new Set<string>();
+    const subjectIds = new Set<string>();
+    const teacherIds = new Set<string>();
+    const blockIds = new Set<string>();
+    const classroomIds = new Set<string>();
+
+    for (const doc of groupDocs) {
+      const data = doc.data();
+      if (typeof data.cycleId === "string" && data.cycleId) cycleIds.add(data.cycleId);
+      if (typeof data.careerId === "string" && data.careerId) careerIds.add(data.careerId);
+      if (typeof data.classroomId === "string" && data.classroomId) classroomIds.add(data.classroomId);
+    }
+
+    for (const doc of assignmentDocs) {
+      const data = doc.data();
+      if (typeof data.cycleId === "string" && data.cycleId) cycleIds.add(data.cycleId);
+      if (typeof data.careerId === "string" && data.careerId) careerIds.add(data.careerId);
+      if (typeof data.subjectId === "string" && data.subjectId) subjectIds.add(data.subjectId);
+      if (typeof data.teacherId === "string" && data.teacherId) teacherIds.add(data.teacherId);
+      if (typeof data.scheduleBlockId === "string" && data.scheduleBlockId) {
+        blockIds.add(data.scheduleBlockId);
+      }
+      if (typeof data.classroomId === "string" && data.classroomId) {
+        classroomIds.add(data.classroomId);
+      }
+    }
+
+    [cycleDocs, careerDocs, subjectDocs, teacherDocs, blockDocs, classroomDocs] = await Promise.all([
+      getDocsById(db, "academicCycles", [...cycleIds]),
+      getDocsById(db, "careers", [...careerIds]),
+      getDocsById(db, "subjects", [...subjectIds]),
+      getDocsById(db, "teachers", [...teacherIds]),
+      getDocsById(db, "scheduleBlocks", [...blockIds]),
+      getDocsById(db, "classrooms", [...classroomIds])
+    ]);
+  }
+
   const groupMap = new Map<string, Record<string, unknown>>();
-  for (const doc of groupsSnap.docs) {
+  for (const doc of groupDocs) {
     groupMap.set(doc.id, doc.data());
   }
   const cycleMap = new Map<string, Record<string, unknown>>(
-    cyclesSnap.docs.map((doc) => [doc.id, doc.data()])
+    cycleDocs.map((doc) => [doc.id, doc.data()])
   );
   const careerMap = new Map<string, Record<string, unknown>>(
-    careersSnap.docs.map((doc) => [doc.id, doc.data()])
+    careerDocs.map((doc) => [doc.id, doc.data()])
   );
   const subjectMap = new Map<string, Record<string, unknown>>(
-    subjectsSnap.docs.map((doc) => [doc.id, doc.data()])
+    subjectDocs.map((doc) => [doc.id, doc.data()])
   );
   const teacherMap = new Map<string, Record<string, unknown>>(
-    teachersSnap.docs.map((doc) => [doc.id, doc.data()])
+    teacherDocs.map((doc) => [doc.id, doc.data()])
   );
   const blockMap = new Map<string, Record<string, unknown>>(
-    blocksSnap.docs.map((doc) => [doc.id, doc.data()])
+    blockDocs.map((doc) => [doc.id, doc.data()])
   );
   const classroomMap = new Map<string, Record<string, unknown>>(
-    classroomsSnap.docs.map((doc) => [doc.id, doc.data()])
+    classroomDocs.map((doc) => [doc.id, doc.data()])
   );
 
-  const groups: ReportGroupOption[] = groupsSnap.docs
+  const groups: ReportGroupOption[] = groupDocs
     .map((doc) => {
       const data = doc.data();
       const careerId = String(data.careerId ?? "");
@@ -173,7 +255,7 @@ export async function getReportData(
     .filter((item): item is ReportGroupOption => item !== null)
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const sortedAssignments = assignmentsSnap.docs
+  const sortedAssignments = assignmentDocs
     .map((doc) => ({ id: doc.id, data: doc.data() }))
     .filter(({ data }) => {
       const groupId = String(data.groupId ?? "");
