@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore, useTransition, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonProps } from "@/components/ui/button";
 
 type Action = "create-cycle" | "create-group" | "update-group" | "transition-group" | "add-group-subject"
   | "remove-group-subject" | "adjust-subject-hours" | "set-subject-profile" | "delete-group"
@@ -12,8 +12,27 @@ const subscribeToHydration = () => () => {};
 const clientHydrated = () => true;
 const serverHydrated = () => false;
 
-export function CommandForm({ action, label, target = {}, children, confirm, danger = false }:
-  { action: Action; label: string; target?: Record<string, string>; children?: ReactNode; confirm?: string; danger?: boolean }) {
+export function CommandForm({
+  action,
+  label,
+  target = {},
+  children,
+  confirm,
+  danger = false,
+  variant,
+  gridClassName,
+  className,
+}: {
+  action: Action;
+  label: string;
+  target?: Record<string, string>;
+  children?: ReactNode;
+  confirm?: string;
+  danger?: boolean;
+  variant?: ButtonProps["variant"];
+  gridClassName?: string;
+  className?: string;
+}) {
   const router = useRouter();
   const cohortAction = action === "create-cohort" || action === "replace-manual-history" || action === "transition-cohort";
   const cohortForm = cohortAction || (action === "create-group" && Boolean(target.cohortGroupId));
@@ -21,6 +40,8 @@ export function CommandForm({ action, label, target = {}, children, confirm, dan
   const [saving, setSaving] = useState(false);
   const [refreshing, transition] = useTransition();
   const [message, setMessage] = useState("");
+  const resolvedVariant = variant ?? (danger ? "danger" : "secondary");
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if ((cohortForm && !hydrated) || saving || refreshing || (confirm && !window.confirm(confirm))) return;
@@ -39,8 +60,14 @@ export function CommandForm({ action, label, target = {}, children, confirm, dan
     const apiAction = action === "create-cohort" ? "create" : action === "transition-cohort" ? "transition" : action;
     setSaving(true); setMessage("");
     try {
-      const res = await fetch(cohortAction ? "/api/cohorts" : "/api/planning", { method: "POST", headers: { "Content-Type": "application/json",
-        "X-Requested-With": "XMLHttpRequest" }, body: JSON.stringify({ action: apiAction, ...target, ...(action === "update-group" ? { changes: fields } : fields) }) });
+      const res = await fetch(cohortAction ? "/api/cohorts" : "/api/planning", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Requested-With": "XMLHttpRequest"
+        },
+        body: JSON.stringify({ action: apiAction, ...target, ...(action === "update-group" ? { changes: fields } : fields) })
+      });
       const result = await res.json();
       if (!res.ok) { setMessage(result.error ?? "No se realizó el cambio. Revisa tu sesión y los datos."); return; }
       setMessage("Cambio guardado.");
@@ -64,10 +91,31 @@ export function CommandForm({ action, label, target = {}, children, confirm, dan
     } catch { setMessage("No se pudo confirmar el cambio. Actualiza la página antes de reintentar."); }
     finally { setSaving(false); }
   }
-  return <form onSubmit={submit} method={cohortForm ? "post" : undefined} aria-label={label} className="space-y-2">
-    <fieldset disabled={(cohortForm && !hydrated) || saving || refreshing} className="flex min-w-0 flex-wrap items-end gap-3">
-      {children}<Button variant={danger ? "danger" : "secondary"} type="submit">{saving || refreshing ? "Guardando…" : label}</Button>
-    </fieldset>
-    <p role="status" aria-live="polite" className="text-sm text-muted">{message}</p>
-  </form>;
+
+  const fieldsetClass = gridClassName
+    ? `min-w-0 space-y-3`
+    : "flex min-w-0 flex-wrap items-end gap-3";
+
+  return (
+    <form onSubmit={submit} method={cohortForm ? "post" : undefined} aria-label={label} className={className ? `space-y-2 ${className}` : "space-y-2"}>
+      <fieldset disabled={(cohortForm && !hydrated) || saving || refreshing} className={fieldsetClass}>
+        {gridClassName ? (
+          <>
+            <div className={gridClassName}>{children}</div>
+            <div>
+              <Button variant={resolvedVariant} type="submit">{saving || refreshing ? "Guardando…" : label}</Button>
+            </div>
+          </>
+        ) : (
+          <>
+            {children}
+            <Button variant={resolvedVariant} type="submit">{saving || refreshing ? "Guardando…" : label}</Button>
+          </>
+        )}
+      </fieldset>
+      <p role="status" aria-live="polite" className={message ? "text-sm text-muted" : "sr-only"}>
+        {message}
+      </p>
+    </form>
+  );
 }

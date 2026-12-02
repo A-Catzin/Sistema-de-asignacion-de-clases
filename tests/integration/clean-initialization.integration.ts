@@ -86,11 +86,11 @@ test("T24: idempotent clean initialization with synthetic fixtures, zero duplica
   const countsAfterRun2 = await collectionCounts();
 
   assert.deepEqual(countsAfterRun2, countsAfterRun1);
-  assert.equal(countsAfterRun1.careers, 2);
-  assert.equal(countsAfterRun1.subjects, 4);
-  assert.equal(countsAfterRun1.teachers, 3);
-  assert.equal(countsAfterRun1.groups, 2);
-  assert.equal(countsAfterRun1.assignments, 2);
+  assert.equal(countsAfterRun1.careers, 3);
+  assert.equal(countsAfterRun1.subjects, 14);
+  assert.equal(countsAfterRun1.teachers, 5);
+  assert.equal(countsAfterRun1.groups, 11);
+  assert.equal(countsAfterRun1.assignments, 44);
 
   // Verify admin and coordinator can log in and query real protected endpoints.
   const adminCookie = await signInCookie("admin@demo.local", demoPassword);

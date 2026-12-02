@@ -1,3 +1,4 @@
+import { CalendarPlus, Pencil } from "lucide-react";
 import { listGroupAssignments } from "@/application/assignments/assignment-service";
 import { listScheduleBlocks, listScheduleTemplates } from "@/application/schedules/schedule-service";
 import { Input } from "@/components/ui/input";
@@ -125,11 +126,13 @@ export async function GroupAssignments({
   group,
   subjects,
   classrooms,
+  defaultOpenCreate = false,
 }: {
   actor: NonNullable<ActorScope>;
   group: Group;
   subjects: Option[];
   classrooms: (Option & { active: boolean })[];
+  defaultOpenCreate?: boolean;
 }) {
   const target = { careerId: group.careerId, groupStatus: group.status };
   const canManage = canMutateAssignment(actor, "cancel", target).ok;
@@ -163,27 +166,47 @@ export async function GroupAssignments({
     modular: modalityUsesModules(group.modality),
   };
   const canAssign = canManage && subjects.length > 0 && teachers.length > 0 && blocks.length > 0;
+  const activeCount = rows.filter((row) => row.status === "active").length;
+
   return (
-    <section aria-labelledby="assignments-heading" className="space-y-3 border-t border-line pt-4">
-      <h3 id="assignments-heading" className="text-lg font-semibold text-ink">
-        Asignaciones
-      </h3>
-      {!rows.length && <p className="text-sm text-muted">No hay asignaciones en este grupo.</p>}
+    <section aria-labelledby="assignments-heading" className="space-y-4 border-t border-line pt-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 id="assignments-heading" className="text-lg font-semibold text-ink">
+            Asignaciones
+          </h3>
+          <p className="text-xs text-muted">
+            {rows.length === 0
+              ? "Asigna docentes, bloques horarios y aulas a las materias del grupo."
+              : `${activeCount} activa${activeCount === 1 ? "" : "s"} de ${rows.length} registrada${rows.length === 1 ? "" : "s"}.`}
+          </p>
+        </div>
+      </div>
+
       {canAssign && (
-        <details className="space-y-3">
-          <summary className="cursor-pointer font-semibold text-brand">Nueva asignación</summary>
-          <AssignmentForm label="Crear asignación" target={{ action: "create", groupId: group.id }}>
-            <AssignmentFields {...fields} />
-          </AssignmentForm>
+        <details open={defaultOpenCreate || undefined} className="rounded-lg border border-line-subtle bg-panel/60 p-4">
+          <summary className="focus-ring inline-flex cursor-pointer list-none items-center gap-2 rounded-md border border-brand/30 bg-brandSoft px-3.5 py-2 text-sm font-semibold text-brand hover:bg-accent">
+            <CalendarPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Nueva asignación
+          </summary>
+          <div className="mt-4">
+            <AssignmentForm label="Crear asignación" target={{ action: "create", groupId: group.id }}>
+              <AssignmentFields {...fields} />
+            </AssignmentForm>
+          </div>
         </details>
       )}
+
       {canManage && !canAssign && (
-        <p className="text-sm text-muted">
+        <p className="rounded-md border border-line-subtle bg-panel px-3.5 py-2.5 text-sm text-muted">
           Para asignar necesitas una materia activa, un docente disponible y un bloque compatible.
         </p>
       )}
-      {rows.length > 0 && (
-        <ul className="divide-y divide-line">
+
+      {!rows.length ? (
+        <p className="text-sm text-muted">No hay asignaciones en este grupo.</p>
+      ) : (
+        <ul className="divide-y divide-line-subtle rounded-lg border border-line-subtle bg-card">
           {rows.map((row) => {
             const active = row.status === "active";
             const scope = canManage && (isAdminRole(actor.role) || actor.teacherIds.includes(row.teacherId));
@@ -197,29 +220,64 @@ export async function GroupAssignments({
             };
             const mutation = { groupId: group.id, assignmentId: row.id };
             return (
-              <li key={row.id} className="min-w-0 space-y-2 break-words py-3">
-                <p className="font-semibold text-ink">{row.subjectCode ?? "Materia"}</p>
-                <p className="text-sm">{row.teacherName ?? row.teacherId}</p>
-                <p className="text-sm text-muted">
-                  {slotLabel(row as Parameters<typeof slotLabel>[0])} · {row.assignedHoursHundredths / 100} h ·{" "}
-                  {classrooms.find((c) => c.id === row.classroomId)?.name ??
-                    (row.classroomId ? "Aula no disponible" : "Sin aula")}
-                </p>
-                {Array.isArray(row.moduleDates) && row.moduleDates.length > 0 && row.module > 0 && (
-                  <p className="text-xs text-muted">Fechas: {row.moduleDates.join(", ")}</p>
-                )}
-                <p className="text-sm font-medium">{active ? "Activa" : "Cancelada"}</p>
+              <li
+                key={row.id}
+                className={
+                  active
+                    ? "min-w-0 space-y-2.5 break-words p-4"
+                    : "min-w-0 space-y-2 break-words bg-panel/40 p-4 opacity-70"
+                }
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-ink">{row.subjectCode ?? "Materia"}</p>
+                      <span
+                        className={
+                          active
+                            ? "inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                            : "inline-flex rounded-full border border-line bg-panel px-2.5 py-0.5 text-xs font-semibold text-muted"
+                        }
+                      >
+                        {active ? "Activa" : "Cancelada"}
+                      </span>
+                    </div>
+                    <p className="text-sm font-medium text-ink">{row.teacherName ?? row.teacherId}</p>
+                    <p className="text-sm tabular-nums text-muted">
+                      {slotLabel(row as Parameters<typeof slotLabel>[0])} · {row.assignedHoursHundredths / 100} h ·{" "}
+                      {classrooms.find((c) => c.id === row.classroomId)?.name ??
+                        (row.classroomId ? "Aula no disponible" : "Sin aula")}
+                    </p>
+                    {Array.isArray(row.moduleDates) && row.moduleDates.length > 0 && row.module > 0 && (
+                      <p className="text-xs text-muted">Fechas: {row.moduleDates.join(", ")}</p>
+                    )}
+                  </div>
+                </div>
+
                 {active && scope && (
-                  <div className="space-y-2">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-t border-line-subtle pt-3">
                     {canAssign && (
-                      <details className="space-y-2">
-                        <summary className="cursor-pointer text-sm font-medium text-brand">Editar asignación</summary>
-                        <AssignmentForm label="Guardar asignación" target={{ action: "update", ...mutation }}>
-                          <AssignmentFields {...fields} current={current} />
-                        </AssignmentForm>
+                      <details className="min-w-0 flex-1 space-y-3">
+                        <summary className="focus-ring inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-semibold text-brand hover:bg-brandSoft">
+                          <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          Editar asignación
+                        </summary>
+                        <div className="rounded-lg border border-line-subtle bg-panel/60 p-3.5">
+                          <AssignmentForm
+                            label="Guardar asignación"
+                            target={{ action: "update", ...mutation }}
+                            variant="primary"
+                          >
+                            <AssignmentFields {...fields} current={current} />
+                          </AssignmentForm>
+                        </div>
                       </details>
                     )}
-                    <AssignmentForm label="Cancelar asignación" target={{ action: "cancel", ...mutation }} />
+                    <AssignmentForm
+                      label="Cancelar asignación"
+                      target={{ action: "cancel", ...mutation }}
+                      variant="ghost"
+                    />
                   </div>
                 )}
               </li>
