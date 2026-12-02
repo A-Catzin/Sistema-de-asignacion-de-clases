@@ -39,6 +39,7 @@ const moduleKeyEnum = z.enum([
   "docentes",
   "aulas",
   "grupos",
+  "asignaciones",
   "horarios",
   "cohortes",
   "reportes",

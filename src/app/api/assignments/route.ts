@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { mutateAssignment } from "@/application/assignments/assignment-service";
-import { requireModuleAccess } from "@/lib/auth/server-scope";
+import { requireAnyModuleAccess } from "@/lib/auth/server-scope";
 import { checkRequestCsrf, noStoreHeaders } from "@/lib/auth/session-cookie";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ function json(body: object, status: number) {
 export async function POST(request: NextRequest) {
   const csrf = checkRequestCsrf(request);
   if (!csrf.ok) return json({ ok: false, reason: csrf.reason }, 403);
-  const scope = await requireModuleAccess("grupos");
+  const scope = await requireAnyModuleAccess(["grupos", "asignaciones"]);
   if (!scope.ok) return json({ ok: false, reason: scope.reason }, scope.status);
   let body: unknown;
   try {

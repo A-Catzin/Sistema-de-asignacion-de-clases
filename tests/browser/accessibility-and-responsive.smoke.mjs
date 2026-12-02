@@ -26,6 +26,7 @@ const AUTHENTICATED_ROUTES = [
   "/docentes",
   "/aulas",
   "/grupos",
+  "/asignaciones",
   "/horarios",
   "/cohortes",
   "/reportes",
@@ -210,15 +211,17 @@ test("T26/K10 accessibility, WCAG 2.2 AA contrast, keyboard focus, font fallback
     await auditRouteSemantics(mobilePage, `${route} (mobile)`, true);
   }
 
-  // 3. Audit dark-mode tokens and keyboard Tab focus on /horarios.
-  await desktopPage.goto(`${base}/horarios`);
-  await desktopPage.getByRole("button", { name: "Modo oscuro" }).click();
-  await desktopPage.waitForFunction(
-    () =>
-      document.querySelector(".schedule-theme")?.classList.contains("dark") ||
-      getComputedStyle(document.querySelector(".schedule-theme")).getPropertyValue("--card").trim() ===
-        "#1e293b"
-  );
+  // 3. The global theme survives navigation and reload, and applies to schedules.
+  await desktopPage.goto(`${base}/dashboard`);
+  const themeToggle = desktopPage.getByRole("button", { name: "Modo oscuro", exact: true });
+  assert.equal(await themeToggle.getAttribute("aria-pressed"), "false");
+  await themeToggle.click();
+  await desktopPage.waitForFunction(() => document.documentElement.classList.contains("dark"));
+  await desktopPage.getByRole("link", { name: "Horarios", exact: true }).click();
+  await desktopPage.waitForURL(`${base}/horarios`);
+  await desktopPage.reload();
+  assert.equal(await themeToggle.getAttribute("aria-pressed"), "true");
+  assert.ok(await desktopPage.locator("html").evaluate(el => el.classList.contains("dark")));
 
   const darkTokens = await desktopPage.locator(".schedule-theme").evaluate((el) => {
     const s = getComputedStyle(el);
@@ -237,6 +240,12 @@ test("T26/K10 accessibility, WCAG 2.2 AA contrast, keyboard focus, font fallback
   await desktopPage.keyboard.press("Tab");
   const horariosFocusTag = await desktopPage.evaluate(() => document.activeElement?.tagName ?? "");
   assert.ok(["A", "BUTTON", "INPUT", "SELECT", "TEXTAREA"].includes(horariosFocusTag));
+
+  await themeToggle.click();
+  await desktopPage.waitForFunction(() => !document.documentElement.classList.contains("dark"));
+  await desktopPage.reload();
+  assert.equal(await themeToggle.getAttribute("aria-pressed"), "false");
+  assert.ok(await desktopPage.locator("html").evaluate(el => !el.classList.contains("dark")));
 
   // Verify zero broken/unexpected external Google Font requests (K10).
   assert.deepEqual(externalFontRequests, []);

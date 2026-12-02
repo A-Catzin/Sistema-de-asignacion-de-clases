@@ -7,8 +7,9 @@ import {
 } from "../../src/domain/auth/module-access";
 
 describe("Superadmin role and module access precedence (user override > role default)", () => {
-  it("defaults all 9 modules to enabled for admin and coordinator", () => {
+  it("defaults all 10 modules (including asignaciones) to enabled for admin and coordinator", () => {
     const policy = createDefaultModuleAccessPolicy();
+    expect(APP_MODULES.some((mod) => mod.key === "asignaciones" && mod.href === "/asignaciones")).toBe(true);
     for (const mod of APP_MODULES) {
       expect(policy.roles.admin[mod.key]).toBe(true);
       expect(policy.roles.coordinator[mod.key]).toBe(true);

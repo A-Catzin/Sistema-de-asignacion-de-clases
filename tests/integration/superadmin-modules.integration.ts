@@ -240,6 +240,87 @@ test("Superadmin hierarchy, role module blocks, per-user override precedence, an
   assert.equal(adminPostTeacher.status, 403);
   assert.equal((await fetch(`${baseUrl}/api/teachers`, { headers: { Cookie: superCookie } })).status, 200);
 
+  // 4b. Blocking "grupos" while keeping "asignaciones" enabled still blocks group creation (403)
+  // but allows subject/assignment endpoints through module guard (validation 400 rather than 403 module-blocked).
+  // Blocking BOTH "grupos" and "asignaciones" blocks POST /api/assignments with 403.
+  const blockCoordGruposOnly = await fetch(`${baseUrl}/api/admin/modules/users/${coordBUser.uid}`, {
+    method: "PUT",
+    headers: {
+      Cookie: superCookie,
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      Origin: baseUrl
+    },
+    body: JSON.stringify({
+      overrides: { grupos: "block", asignaciones: "allow" }
+    })
+  });
+  assert.equal(blockCoordGruposOnly.status, 200);
+
+  const createGroupBlocked = await fetch(`${baseUrl}/api/planning`, {
+    method: "POST",
+    headers: {
+      Cookie: coordBCookie,
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      Origin: baseUrl
+    },
+    body: JSON.stringify({ action: "create-group" })
+  });
+  assert.equal(createGroupBlocked.status, 403);
+  assert.equal(((await createGroupBlocked.json()) as { reason?: string }).reason, "module-blocked");
+
+  const addSubjectViaAsignaciones = await fetch(`${baseUrl}/api/planning`, {
+    method: "POST",
+    headers: {
+      Cookie: coordBCookie,
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      Origin: baseUrl
+    },
+    body: JSON.stringify({ action: "add-group-subject" })
+  });
+  assert.notEqual(addSubjectViaAsignaciones.status, 403);
+
+  const assignViaAsignaciones = await fetch(`${baseUrl}/api/assignments`, {
+    method: "POST",
+    headers: {
+      Cookie: coordBCookie,
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      Origin: baseUrl
+    },
+    body: JSON.stringify({ action: "create" })
+  });
+  assert.notEqual(assignViaAsignaciones.status, 403);
+
+  const blockCoordBoth = await fetch(`${baseUrl}/api/admin/modules/users/${coordBUser.uid}`, {
+    method: "PUT",
+    headers: {
+      Cookie: superCookie,
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      Origin: baseUrl
+    },
+    body: JSON.stringify({
+      overrides: { grupos: "block", asignaciones: "block" }
+    })
+  });
+  assert.equal(blockCoordBoth.status, 200);
+
+  const assignBothBlocked = await fetch(`${baseUrl}/api/assignments`, {
+    method: "POST",
+    headers: {
+      Cookie: coordBCookie,
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      Origin: baseUrl
+    },
+    body: JSON.stringify({ action: "create" })
+  });
+  assert.equal(assignBothBlocked.status, 403);
+  assert.equal(((await assignBothBlocked.json()) as { reason?: string }).reason, "module-blocked");
+
   // 5. Verify audit events recorded for role and user module changes.
   const auditRes = await fetch(`${baseUrl}/api/admin/audit?entityId=role:coordinator`, {
     headers: { Cookie: superCookie }
@@ -251,7 +332,7 @@ test("Superadmin hierarchy, role module blocks, per-user override precedence, an
   // Cleanup synthetic docs & reset moduleAccess.
   const auditDocs = await adminDb
     .collection("auditEvents")
-    .where("entityId", "in", ["role:coordinator", `user:${coordAUser.uid}`, `user:${adminUser.uid}`])
+    .where("entityId", "in", ["role:coordinator", `user:${coordAUser.uid}`, `user:${coordBUser.uid}`, `user:${adminUser.uid}`])
     .get();
 
   await Promise.all([

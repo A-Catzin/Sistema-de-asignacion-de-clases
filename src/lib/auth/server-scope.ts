@@ -124,6 +124,19 @@ export async function requireModuleAccess(moduleKey: AppModuleKey): Promise<Acto
   return scope;
 }
 
+export async function requireAnyModuleAccess(
+  moduleKeys: readonly AppModuleKey[]
+): Promise<ActorScopeResult> {
+  const scope = await getCurrentActorScope();
+  if (!scope.ok) return scope;
+
+  if (moduleKeys.some((moduleKey) => canAccessModule(scope.actor, moduleKey).ok)) {
+    return scope;
+  }
+
+  return { ok: false, status: 403, reason: "module-blocked" };
+}
+
 export async function requireActiveAdmin(): Promise<ActorScopeResult> {
   const scope = await getCurrentActorScope();
   if (!scope.ok) return scope;

@@ -304,13 +304,14 @@ test("T20 schedules separate university and work views on mobile", async t => {
   await page.getByRole("heading", { name: "Horarios", exact: true }).waitFor();
   await page.goto(base + "/horarios?group=" + id + "-external&day=6");
   await page.getByRole("heading", { name: definedName }).waitFor();
-  await page.getByText("2027-02-06", { exact: false }).waitFor();
+  await page.getByRole("heading", { name: "MÓDULO 1" }).waitFor();
+  assert.equal(await page.getByText("2027-02-06", { exact: false }).count(), 0);
   await page.getByRole("button", { name: "Modo oscuro" }).click();
   const dark = await page.locator(".schedule-theme").evaluate(el => getComputedStyle(el).getPropertyValue("--card").trim());
   assert.equal(dark, "#1e293b");
   assert.equal(await page.locator("article").first().evaluate(el => getComputedStyle(el).borderColor), "rgb(30, 41, 59)");
   assert.equal(await page.locator("article").first().getByText(/Docente T20/).evaluate(el => getComputedStyle(el).color), "rgb(148, 163, 184)");
-  await page.waitForFunction(() => getComputedStyle(document.querySelector("button[aria-pressed=true]")).backgroundColor === "rgb(30, 41, 59)");
+  assert.ok(await page.locator("html").evaluate(el => el.classList.contains("dark")));
   if (process.env.PLANNING_SCREENSHOTS) {
     await page.screenshot({ path: process.env.PLANNING_SCREENSHOTS + "/schedules-mobile.png", fullPage: true });
   }
@@ -339,5 +340,86 @@ test("T20 schedules separate university and work views on mobile", async t => {
   assert.match(await wide.locator(".schedule-theme").evaluate(el => getComputedStyle(el).getPropertyValue("--card").trim()), /^#fff(?:fff)?$/i);
   if (process.env.PLANNING_SCREENSHOTS) {
     await wide.screenshot({ path: process.env.PLANNING_SCREENSHOTS + "/schedules-desktop.png", fullPage: true });
+  }
+});
+
+test("dedicated /asignaciones workspace edits blank and occupied Cuadro cells for groups and teachers", async t => {
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  t.after(() => browser.close());
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(15000);
+  const id = randomUUID();
+  const groupName = "Grupo Cuadro " + id.slice(0, 8);
+  const subjectName = "Ingeniería Web " + id.slice(0, 8);
+  const teacherName = "Docente Cuadro " + id.slice(0, 8);
+  const foreignGroupName = "DER-2X " + id.slice(0, 8);
+  const foreignSubjectName = "Derecho Fiscal " + id.slice(0, 8);
+  const cycleId = id + "-cycle";
+  await Promise.all([
+    db.collection("careers").doc(id).set({ id, code: "ASG", name: "Carrera Asignación", active: true }),
+    db.collection("careers").doc(id + "-for").set({ id: id + "-for", code: "DER", name: "Derecho Externo", active: true }),
+    db.collection("academicCycles").doc(cycleId).set({ id: cycleId, code: "C-" + id.slice(0, 6), name: "Ciclo Asignación", status: "active", active: true, module1Dates: [], module2Dates: [] }),
+    db.collection("subjects").doc(id).set({ id, code: "WEB01", name: subjectName, active: true, careerId: id, quarter: 3, defaultHoursHundredths: 150 }),
+    db.collection("subjects").doc(id + "-fsub").set({ id: id + "-fsub", code: "DER99", name: foreignSubjectName, active: true, careerId: id + "-for", quarter: 2, defaultHoursHundredths: 150 }),
+    db.collection("teachers").doc(id).set({ id, name: teacherName, active: true, maxHoursHundredths: 600 }),
+    db.collection("scheduleTemplates").doc(id).set({ id, active: true, modality: "escolarizado", shift: "matutino" }),
+    db.collection("scheduleBlocks").doc(id + "-b1").set({ id: id + "-b1", templateId: id, active: true, modality: "escolarizado", shift: "matutino", dayOfWeek: 1, module: 0, startMinute: 480, endMinute: 570, isCustom: false }),
+    db.collection("groups").doc(id + "-grp").set({ id: id + "-grp", name: groupName, careerId: id, cycleId, quarter: 3, modality: "escolarizado", shift: "matutino", classroomId: null, status: "draft" }),
+    db.collection("groups").doc(id + "-fgrp").set({ id: id + "-fgrp", name: foreignGroupName, careerId: id + "-for", cycleId, quarter: 2, modality: "escolarizado", shift: "matutino", classroomId: null, status: "draft" }),
+    db.collection("assignments").doc(id + "-fasg").set({ id: id + "-fasg", groupId: id + "-fgrp", careerId: id + "-for", cycleId, groupSubjectId: id + "-fgrp__" + id + "-fsub", subjectId: id + "-fsub", subjectCode: "DER99", teacherId: id, teacherName, scheduleBlockId: id + "-fb1", classroomId: null, dayOfWeek: 2, startMinute: 480, endMinute: 570, module: 0, moduleDates: [], assignedHoursHundredths: 150, status: "active" }),
+    db.collection("scheduleTemplates").doc(id + "-tv").set({ id: id + "-tv", active: true, modality: "escolarizado", shift: "vespertino" }),
+    db.collection("scheduleBlocks").doc(id + "-bv1").set({ id: id + "-bv1", templateId: id + "-tv", active: true, modality: "escolarizado", shift: "vespertino", dayOfWeek: 1, module: 0, startMinute: 900, endMinute: 990, isCustom: false }),
+    db.collection("groups").doc(id + "-grpv").set({ id: id + "-grpv", name: "Grupo Vesp " + id.slice(0, 8), careerId: id, cycleId, quarter: 3, modality: "escolarizado", shift: "vespertino", classroomId: null, status: "draft" }),
+  ]);
+  await login(ctx, "coordinator", id);
+  await page.goto(base + "/dashboard");
+  await page.getByRole("link", { name: "Asignación de docentes", exact: true }).click();
+  await page.getByRole("heading", { name: "Asignación de docentes", exact: true }).waitFor();
+
+  // 0. Foreign career groups must stay isolated from Grupos mode and internal foreign IDs must never serialize.
+  assert.equal(await page.getByText(foreignGroupName, { exact: false }).count(), 0);
+  const initialHtml = await page.content();
+  assert.equal(initialHtml.includes(id + "-fgrp"), false);
+  assert.equal(initialHtml.includes(id + "-fasg"), false);
+
+  // 1. Click the group button to reveal its visual Cuadro.
+  await page.getByRole("button", { name: new RegExp(groupName) }).click();
+  await page.getByRole("heading", { name: groupName }).waitFor();
+
+  // 2. Click a blank block cell (Lunes 08:00–09:30) and assign a career subject + teacher directly.
+  await page.getByRole("button", { name: "Asignar en Lunes 08:00–09:30" }).click();
+  const slotForm = page.getByRole("form", { name: "Guardar bloque horario" });
+  await slotForm.getByLabel("Materia").selectOption(id);
+  await slotForm.getByLabel("Docente").selectOption(id);
+  await slotForm.getByRole("button", { name: "Guardar en este bloque" }).click();
+  const occupiedCell = page.getByRole("button", { name: new RegExp(`Editar WEB01 .* Lunes 08:00–09:30`) });
+  await occupiedCell.waitFor();
+  if (process.env.PLANNING_SCREENSHOTS) {
+    await page.screenshot({ path: process.env.PLANNING_SCREENSHOTS + "/asignaciones-grupos-desktop.png", fullPage: true });
+  }
+
+  // 3. Click the occupied cell to edit its hours in place.
+  await occupiedCell.click();
+  await slotForm.getByLabel("Horas asignadas").fill("2");
+  await slotForm.getByRole("button", { name: "Guardar cambios" }).click();
+  await occupiedCell.filter({ hasText: "2 h" }).waitFor();
+
+  // 4. Switch to Docentes mode: verify cross-career occupied class appears read-only AND Turno Vespertino is editable.
+  await page.getByRole("button", { name: /^Docentes \(/ }).click();
+  await page.getByRole("button", { name: new RegExp(teacherName) }).click();
+  await page.getByRole("heading", { name: teacherName }).waitFor();
+  await page.getByRole("button", { name: new RegExp(`Editar WEB01 .* Lunes 08:00–09:30`) }).waitFor();
+  const foreignBusyCell = page.getByRole("button", { name: new RegExp(`Ver DER99 .* Martes 08:00–09:30`) });
+  await foreignBusyCell.filter({ hasText: "Otra carrera · Solo lectura" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Asignar en Martes 08:00–09:30" }).count(), 0);
+  await foreignBusyCell.click();
+  await page.getByText("registrada por otra coordinación", { exact: false }).waitFor();
+  await page.getByRole("button", { name: "Asignar en Lunes 15:00–16:30" }).click();
+  await slotForm.getByLabel("Materia").selectOption(id);
+  await slotForm.getByRole("button", { name: "Guardar en este bloque" }).click();
+  await page.getByRole("button", { name: new RegExp(`Editar WEB01 .* Lunes 15:00–16:30`) }).waitFor();
+  if (process.env.PLANNING_SCREENSHOTS) {
+    await page.screenshot({ path: process.env.PLANNING_SCREENSHOTS + "/asignaciones-docentes-desktop.png", fullPage: true });
   }
 });
