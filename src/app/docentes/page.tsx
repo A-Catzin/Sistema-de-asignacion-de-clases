@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Users } from "lucide-react";
 import { listTeacherProfiles } from "@/application/academic/offer-service";
 import {
   listCoordinatorOptions,
@@ -40,17 +39,16 @@ export default async function TeachersPage() {
     <main id="main-content" tabIndex={-1} className="app-workspace">
       <header className="workspace-heading">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 rounded-md border border-line-subtle bg-brandSoft px-2.5 py-0.5 text-xs font-semibold text-brand">
-            <Users className="h-3.5 w-3.5" aria-hidden="true" />
-            Docentes y carga
-          </div>
           <h1 className="text-2xl font-bold tracking-tight text-ink">
-            Docentes, perfiles disponibles y control de carga
+            Directorio de docentes
           </h1>
+          <p className="max-w-2xl text-sm text-muted">
+            Consulta disponibilidad horaria, especialidades autorizadas y coordinaciones vinculadas.
+          </p>
         </div>
         <Link
           href="/dashboard"
-          className="focus-ring rounded-md border border-line bg-panel px-3 py-2 text-xs font-semibold text-ink hover:bg-brandSoft"
+          className="focus-ring rounded-md border border-line bg-card px-3.5 py-2 text-sm font-semibold text-ink hover:bg-brandSoft"
         >
           Volver al panel
         </Link>

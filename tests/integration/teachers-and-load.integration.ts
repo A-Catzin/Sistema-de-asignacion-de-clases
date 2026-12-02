@@ -350,39 +350,48 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
     }
   ]);
 
-  // 6. Coordinator operational updates: maxHours < 10h rejected (409); maxHours = 10h + profiles [profileA, profileB] allowed (200).
-  const belowAssignedRes = await fetch(`${baseUrl}/api/teachers/${sharedTeacher.id}`, {
-    method: "PATCH",
-    headers: {
-      Cookie: coordIscCookie,
-      "Content-Type": "application/json",
-      "X-Requested-With": "XMLHttpRequest",
-      Origin: baseUrl
-    },
-    body: JSON.stringify({ maxHours: 9.5 })
-  });
-  assert.equal(belowAssignedRes.status, 409);
+  // 6. Coordinators can change specialties, but only admins can change the hour cap.
+  const patchSharedTeacher = (cookie: string, body: Record<string, unknown>) =>
+    fetch(`${baseUrl}/api/teachers/${sharedTeacher.id}`, {
+      method: "PATCH",
+      headers: {
+        Cookie: cookie,
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        Origin: baseUrl
+      },
+      body: JSON.stringify(body)
+    });
 
-  const validOperationalRes = await fetch(`${baseUrl}/api/teachers/${sharedTeacher.id}`, {
-    method: "PATCH",
-    headers: {
-      Cookie: coordIscCookie,
-      "Content-Type": "application/json",
-      "X-Requested-With": "XMLHttpRequest",
-      Origin: baseUrl
-    },
-    body: JSON.stringify({
-      maxHours: 10,
-      availableProfileCodes: [profileA, profileB]
-    })
+  const coordHoursDenied = await patchSharedTeacher(coordIscCookie, { maxHours: 12 });
+  assert.equal(coordHoursDenied.status, 403);
+  assert.equal((await coordHoursDenied.json()).reason, "forbidden-role");
+
+  const coordMixedDenied = await patchSharedTeacher(coordIscCookie, {
+    maxHours: 12,
+    availableProfileCodes: [profileA, profileB]
   });
-  assert.equal(validOperationalRes.status, 200);
-  const updatedByCoord = ((await validOperationalRes.json()) as {
-    teacher: { maxHoursHundredths: number; availableHoursHundredths: number; availableProfileCodes: string[] };
-  }).teacher;
-  assert.equal(updatedByCoord.maxHoursHundredths, 1000);
-  assert.equal(updatedByCoord.availableHoursHundredths, 0);
+  assert.equal(coordMixedDenied.status, 403);
+  assert.equal((await adminDb.collection("teachers").doc(sharedTeacher.id).get()).get("maxHoursHundredths"), 1400);
+  const storedProfiles = await adminDb.collection("teacherAvailableProfiles")
+    .where("teacherId", "==", sharedTeacher.id).get();
+  assert.deepEqual(storedProfiles.docs.map((doc) => doc.get("profileCode")), [profileA]);
+
+  const coordProfiles = await patchSharedTeacher(coordIscCookie, { availableProfileCodes: [profileA, profileB] });
+  assert.equal(coordProfiles.status, 200);
+  const updatedByCoord = (await coordProfiles.json()).teacher;
+  assert.equal(updatedByCoord.maxHoursHundredths, 1400);
+  assert.equal(updatedByCoord.availableHoursHundredths, 400);
   assert.deepEqual(updatedByCoord.availableProfileCodes, [profileA, profileB].sort());
+
+  const belowAssignedRes = await patchSharedTeacher(adminCookie, { maxHours: 9.5 });
+  assert.equal(belowAssignedRes.status, 409);
+  const adminHours = await patchSharedTeacher(adminCookie, { maxHours: 10 });
+  assert.equal(adminHours.status, 200);
+  const updatedByAdmin = (await adminHours.json()).teacher;
+  assert.equal(updatedByAdmin.maxHoursHundredths, 1000);
+  assert.equal(updatedByAdmin.availableHoursHundredths, 0);
+  assert.deepEqual(updatedByAdmin.availableProfileCodes, [profileA, profileB].sort());
 
   // Coordinator cannot change general fields (403) or unlinked teacher (403).
   const coordRenameDenied = await fetch(`${baseUrl}/api/teachers/${sharedTeacher.id}`, {
@@ -417,7 +426,7 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
   const auditEvents = ((await auditRes.json()) as {
     events: Array<{ id: string; correlationId: string; actorUid: string }>;
   }).events;
-  assert.equal(auditEvents.length, 2);
+  assert.equal(auditEvents.length, 3);
   assert.ok(auditEvents.some((event) => event.correlationId === createCorr));
 
   // Cleanup synthetic docs & users.

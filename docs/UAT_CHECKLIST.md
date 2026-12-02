@@ -39,7 +39,7 @@ Este documento guía la prueba de aceptación de usuario (**UAT**) que deben eje
 
 ### 3.2 Catálogos, docentes y recursos (`AC05–AC10`)
 - [ ] Verificar en `/carreras` que las materias muestran `Clave` única por carrera y no muestran campo `Créditos` (`AC07`).
-- [ ] Verificar en `/docentes` que un coordinador solo consulta docentes vinculados, visualiza carga total y desglose por coordinador sin ver grupos ajenos (`AC31`) y no puede reducir `maxHours` por debajo de horas activas (`AC18`).
+- [ ] Verificar en `/docentes` que un coordinador solo consulta docentes vinculados, visualiza carga total y desglose por coordinador sin ver grupos ajenos (`AC31`) y no puede cambiar el tope `maxHours`. Administración puede cambiarlo, sin bajarlo por debajo de las horas activas (`AC18`).
 - [ ] Verificar en `/aulas` la gestión de aulas, plantillas, bloques base/personalizados y módulos `0 | 1 | 2` (`AC09–AC10`).
 
 ### 3.3 Planeación, asignaciones, conflictos y cohortes (`AC11–AC30`)

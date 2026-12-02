@@ -614,6 +614,10 @@ export async function updateTeacherOperationalFields(
     };
   }
 
+  if (parsed.data.maxHours !== undefined && !isAdminRole(actor?.role)) {
+    return authzFailure("forbidden-role");
+  }
+
   let nextProfileCodes: string[] | undefined;
   if (parsed.data.availableProfileCodes !== undefined) {
     for (const rawCode of parsed.data.availableProfileCodes) {
