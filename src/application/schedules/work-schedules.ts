@@ -8,6 +8,7 @@ import {
   type ActorScope,
 } from "@/domain/auth/authorization-policy";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import { resolveScheduleMeta } from "./defined-schedules";
 import { projectScheduleRows, scheduleId, scheduleName, scheduleSlot } from "./schedule-projection";
 
 const input = z
@@ -50,7 +51,8 @@ export async function readWorkSchedules(actor: ActorScope, query: unknown) {
           ? group.data
           : null;
       };
-      const selected = kind === "group" ? visibleGroup((await tx.get(groups.doc(resourceId))).data()) : null;
+      const selectedRaw = kind === "group" ? (await tx.get(groups.doc(resourceId))).data() : undefined;
+      const selected = kind === "group" ? visibleGroup(selectedRaw) : null;
       if (kind === "group" && !selected)
         return failure(404, "working-group-not-found", "No hay un horario de trabajo para ese grupo en esta carrera.");
 
@@ -95,8 +97,19 @@ export async function readWorkSchedules(actor: ActorScope, query: unknown) {
           return failure(409, "invalid-work-schedule", "No se pudo verificar una asignación del horario.");
         slots.push({ ...slot.data, group: { id: groupId as string, name: group.name, status: group.status } });
       }
-      const rows = await projectScheduleRows(tx, db, careerId, slots);
-      return { status: 200, body: { ok: true as const, rows } };
+      const [rows, meta] = await Promise.all([
+        projectScheduleRows(tx, db, careerId, slots),
+        resolveScheduleMeta(tx, db, careerId, selectedRaw),
+      ]);
+      return {
+        status: 200,
+        body: {
+          ok: true as const,
+          ...(selected ? { group: { id: resourceId, name: selected.name, status: selected.status } } : {}),
+          meta,
+          rows,
+        },
+      };
     },
     { readOnly: true },
   );

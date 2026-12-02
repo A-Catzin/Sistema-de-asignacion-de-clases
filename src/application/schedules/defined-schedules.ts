@@ -1,8 +1,9 @@
 import "server-only";
 
-import { FieldPath } from "firebase-admin/firestore";
+import { FieldPath, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { z } from "zod";
 import { canReadGroupSchedule, assertActiveActor, type ActorScope } from "@/domain/auth/authorization-policy";
+import { isValidIsoCalendarDate } from "@/domain/schedules/schedule-catalog";
 import {
   scheduleId as id,
   scheduleName as name,
@@ -14,6 +15,62 @@ import { getAdminFirestore } from "@/infrastructure/firebase/admin";
 const defined = z.enum(["final", "archived"]);
 const groupRecord = z.object({ careerId: id, name, status: defined });
 const groupSummary = groupRecord.omit({ careerId: true });
+const modalitySchema = z.enum(["escolarizado", "modular", "sabatino", "virtual_modular", "maestrias"]);
+const shiftSchema = z.enum(["matutino", "vespertino"]);
+const dateListSchema = z.array(z.string().refine(isValidIsoCalendarDate)).max(366);
+
+export type ScheduleMeta = {
+  careerName: string | null;
+  cycleName: string | null;
+  quarter: number | null;
+  modality: z.infer<typeof modalitySchema> | null;
+  shift: z.infer<typeof shiftSchema> | null;
+  classroomName: string | null;
+  module1Dates: string[];
+  module2Dates: string[];
+};
+
+const optionalGroupMeta = z.object({
+  quarter: z.number().int().min(1).max(20).optional(),
+  modality: modalitySchema.optional(),
+  shift: shiftSchema.optional(),
+  classroomId: id.nullable().optional(),
+  cycleId: id.optional(),
+});
+
+export async function resolveScheduleMeta(
+  tx: Transaction,
+  db: Firestore,
+  careerId: string,
+  rawGroup?: unknown,
+): Promise<ScheduleMeta> {
+  const parsed = rawGroup && typeof rawGroup === "object" ? optionalGroupMeta.safeParse(rawGroup) : null;
+  const metaData = parsed?.success ? parsed.data : {};
+
+  const [careerDoc, classroomDoc, cycleDoc] = await Promise.all([
+    tx.get(db.collection("careers").doc(careerId)),
+    metaData.classroomId ? tx.get(db.collection("classrooms").doc(metaData.classroomId)) : Promise.resolve(null),
+    metaData.cycleId ? tx.get(db.collection("academicCycles").doc(metaData.cycleId)) : Promise.resolve(null),
+  ]);
+
+  const careerName = name.safeParse(careerDoc.get("name"));
+  const classroomName = classroomDoc ? name.safeParse(classroomDoc.get("name")) : null;
+  const cycleName = cycleDoc ? name.safeParse(cycleDoc.get("name")) : null;
+  const module1Dates = cycleDoc ? dateListSchema.safeParse(cycleDoc.get("module1Dates")) : null;
+  const module2Dates = cycleDoc ? dateListSchema.safeParse(cycleDoc.get("module2Dates")) : null;
+
+  return {
+    careerName: careerName.success ? careerName.data : null,
+    cycleName: cycleName?.success ? cycleName.data : null,
+    quarter: metaData.quarter ?? null,
+    modality: metaData.modality ?? null,
+    shift: metaData.shift ?? null,
+    classroomName: classroomName?.success ? classroomName.data : null,
+    module1Dates: module1Dates?.success ? module1Dates.data : [],
+    module2Dates: module2Dates?.success ? module2Dates.data : [],
+  };
+}
+
 const filters = z
   .object({
     groupId: id.optional(),
@@ -53,7 +110,8 @@ export async function readDefinedSchedules(actor: ActorScope, query: unknown) {
 
   return db.runTransaction(
     async (tx) => {
-      const group = groupRecord.safeParse((await tx.get(groups.doc(groupId))).data());
+      const rawGroup = (await tx.get(groups.doc(groupId))).data();
+      const group = groupRecord.safeParse(rawGroup);
       if (!group.success || !canReadGroupSchedule(actor, group.data).ok) {
         return failure(404, "schedule-not-found", "No hay un horario definido para ese grupo.");
       }
@@ -65,8 +123,11 @@ export async function readDefinedSchedules(actor: ActorScope, query: unknown) {
         return failure(409, "invalid-schedule-record", "No se pudo verificar el horario definido.");
 
       const matches = slots.data.filter((row) => day === undefined || row.dayOfWeek === day);
-      const rows = await projectScheduleRows(tx, db, group.data.careerId, matches);
-      return ok({ group: { id: groupId, name: group.data.name, status: group.data.status }, rows });
+      const [rows, meta] = await Promise.all([
+        projectScheduleRows(tx, db, group.data.careerId, matches),
+        resolveScheduleMeta(tx, db, group.data.careerId, rawGroup),
+      ]);
+      return ok({ group: { id: groupId, name: group.data.name, status: group.data.status }, meta, rows });
     },
     { readOnly: true },
   );

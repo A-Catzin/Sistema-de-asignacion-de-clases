@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { listCareers } from "@/application/academic/offer-service";
 import { planningDirectory } from "@/application/groups/planning-directory";
@@ -10,12 +9,12 @@ import { listTeachers } from "@/application/teachers/teacher-service";
 import { Button } from "@/components/ui/button";
 import { WEEKDAYS } from "@/domain/schedules/schedule-catalog";
 import { Select } from "@/features/planning/fields";
-import { ScheduleAgenda } from "@/features/schedules/schedule-agenda";
+import { ScheduleCuadro } from "@/features/schedules/schedule-cuadro";
 import { ScheduleTheme } from "@/features/schedules/schedule-theme";
 import { requireModuleAccess } from "@/lib/auth/server-scope";
 
 export const dynamic = "force-dynamic";
-const box = "min-w-0 space-y-3 rounded-xl border border-line bg-card p-4 sm:p-6";
+const box = "min-w-0 space-y-4 rounded-xl border border-line bg-card p-4 shadow-subtle sm:p-6";
 const link = "focus-ring font-semibold text-brand underline underline-offset-4";
 const days = WEEKDAYS.map((day) => ({ id: String(day.value), name: day.label }));
 const kinds = [
@@ -36,10 +35,11 @@ export default async function SchedulesPage({
     redirect(scope.reason === "missing-session" ? "/login" : "/api/auth/clear");
   }
   const { actor } = scope;
-  const [params, theme] = await Promise.all([searchParams, cookies()]);
+  const params = await searchParams;
   const value = (key: string) => (typeof params[key] === "string" ? params[key] : "");
-  const work = value("view") === "work",
-    day = value("day");
+  const work = value("view") === "work";
+  const day = value("day");
+  const activeDay = day ? Number(day) : undefined;
   const dayField = <Select label="Día" name="day" options={days} value={day} optional emptyLabel="Todos los días" />;
   let content;
 
@@ -69,14 +69,23 @@ export default async function SchedulesPage({
       career && resourceId
         ? (await readWorkSchedules(actor, { careerId, kind: kind.id, resourceId, ...(day ? { day } : {}) })).body
         : null;
+    const selectedResource = resources.find((item) => item.id === resourceId);
+
     content = (
       <section className={box} aria-label="Horarios de trabajo">
-        <h2 className="text-xl font-semibold">Horarios de trabajo</h2>
-        <p className="text-sm text-muted-foreground">
-          Solo borradores y grupos en revisión de la carrera seleccionada.
-        </p>
+        <div className="space-y-1">
+          <h2 className="text-xl font-semibold text-ink">Horarios de trabajo</h2>
+          <p className="text-sm text-muted">
+            Consulta borradores y grupos en revisión de la carrera seleccionada en formato de cuadro.
+          </p>
+        </div>
+
         {!!careers.careers.length && (
-          <form action="/horarios" aria-label="Ámbito de trabajo" className="flex flex-wrap items-end gap-3">
+          <form
+            action="/horarios"
+            aria-label="Ámbito de trabajo"
+            className="flex flex-wrap items-end gap-3 rounded-lg border border-line-subtle bg-panel/60 p-3.5"
+          >
             <input type="hidden" name="view" value="work" />
             <Select label="Carrera" name="career" options={careers.careers} value={careerId} />
             <Select label="Consultar por" name="kind" options={kinds} value={kind.id} />
@@ -85,25 +94,48 @@ export default async function SchedulesPage({
             </Button>
           </form>
         )}
+
         {!career ? (
-          <p role="status">No tienes acceso a la carrera solicitada.</p>
+          <p role="status" className="text-sm text-muted">
+            No tienes acceso a la carrera solicitada.
+          </p>
         ) : !resources.length ? (
-          <p role="status">No hay recursos disponibles para este filtro.</p>
+          <p role="status" className="text-sm text-muted">
+            No hay recursos disponibles para este filtro.
+          </p>
         ) : (
           <form
             action="/horarios"
             aria-label="Consultar horario de trabajo"
-            className="flex flex-wrap items-end gap-3 border-t border-line-subtle pt-3"
+            className="flex flex-wrap items-end gap-3 border-t border-line-subtle pt-4"
           >
             <input type="hidden" name="view" value="work" />
             <input type="hidden" name="career" value={careerId} />
             <input type="hidden" name="kind" value={kind.id} />
             <Select label={kind.name} name="resource" options={resources} value={resourceId || undefined} />
             {dayField}
-            <Button type="submit">Consultar horario</Button>
+            <Button type="submit" variant="primary">
+              Consultar horario
+            </Button>
           </form>
         )}
-        {result?.ok && <ScheduleAgenda rows={result.rows} />}
+
+        {result?.ok && (
+          <ScheduleCuadro
+            rows={result.rows}
+            group={"group" in result ? result.group : null}
+            meta={result.meta}
+            activeDay={activeDay}
+            contextTitle={selectedResource ? `${career?.name ?? ""} · ${selectedResource.name}`.replace(/^ · /, "") : career?.name}
+            contextSubtitle={
+              kind.id === "teacher"
+                ? `Horario de trabajo · Docente: ${selectedResource?.name ?? ""}`
+                : kind.id === "classroom"
+                  ? `Horario de trabajo · Aula: ${selectedResource?.name ?? ""}`
+                  : undefined
+            }
+          />
+        )}
         {result?.ok === false && (
           <p role="alert" className="text-sm text-destructive">
             {result.error}
@@ -112,43 +144,55 @@ export default async function SchedulesPage({
       </section>
     );
   } else {
-    const group = value("group"),
-      cursor = value("cursor");
+    const group = value("group");
+    const cursor = value("cursor");
     const [directory, detail] = await Promise.all([
       readDefinedSchedules(actor, cursor ? { cursor } : {}),
       group ? readDefinedSchedules(actor, { groupId: group, ...(day ? { day } : {}) }) : null,
     ]);
-    const list = directory.body,
-      selected = detail?.body;
+    const list = directory.body;
+    const selected = detail?.body;
+
     content = (
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(16rem,0.7fr)_minmax(0,1.65fr)]">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(15.5rem,0.62fr)_minmax(0,1.85fr)] 2xl:grid-cols-[17rem_minmax(0,1fr)]">
         <aside className={box}>
-          <h2 className="text-lg font-semibold">Grupos definidos</h2>
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold text-ink">Grupos definidos</h2>
+            <p className="text-xs text-muted">Horarios finalizados y archivados disponibles para consulta.</p>
+          </div>
+
           {list.ok && "groups" in list ? (
             <>
               {!list.groups.length && (
-                <p role="status" className="text-sm text-muted-foreground">
+                <p role="status" className="text-sm text-muted">
                   No hay horarios definidos en esta página.
                 </p>
               )}
-              <ul className="divide-y divide-line-subtle">
-                {list.groups.map((row) => (
-                  <li key={row.id} className="break-words py-2">
-                    <Link
-                      aria-current={group === row.id ? "page" : undefined}
-                      className={link}
-                      href={href({ group: row.id, ...(day && { day }), ...(cursor && { cursor }) })}
-                    >
-                      {row.name}
-                    </Link>
-                    <p className="text-xs text-muted-foreground">
-                      {row.status === "final" ? "Finalizado" : "Archivado"}
-                    </p>
-                  </li>
-                ))}
+              <ul className="space-y-1.5">
+                {list.groups.map((row) => {
+                  const isCurrent = group === row.id;
+                  return (
+                    <li key={row.id} className="break-words">
+                      <Link
+                        aria-current={isCurrent ? "page" : undefined}
+                        className={
+                          isCurrent
+                            ? "focus-ring block rounded-lg border border-brand bg-brandSoft px-3.5 py-2.5 transition-colors"
+                            : "focus-ring block rounded-lg border border-transparent px-3.5 py-2.5 transition-colors hover:border-line hover:bg-panel"
+                        }
+                        href={href({ group: row.id, ...(day && { day }), ...(cursor && { cursor }) })}
+                      >
+                        <span className="block font-semibold text-ink">{row.name}</span>
+                        <span className="mt-0.5 block text-xs text-muted">
+                          {row.status === "final" ? "Finalizado" : "Archivado"}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
               {(cursor || list.nextCursor) && (
-                <nav aria-label="Páginas de horarios" className="flex flex-wrap gap-4">
+                <nav aria-label="Páginas de horarios" className="flex flex-wrap gap-4 border-t border-line-subtle pt-3 text-sm">
                   {cursor && (
                     <Link className={link} href="/horarios">
                       Primera página
@@ -166,26 +210,41 @@ export default async function SchedulesPage({
             list.ok === false && <p role="alert">{list.error}</p>
           )}
         </aside>
+
         <section className={box} aria-label="Horario definido">
           {selected?.ok && "rows" in selected ? (
             <>
-              <h2 className="break-words text-xl font-semibold">{selected.group.name}</h2>
-              <form action="/horarios" aria-label="Filtrar horario por día" className="flex flex-wrap items-end gap-3">
-                <input type="hidden" name="group" value={group} />
-                {cursor && <input type="hidden" name="cursor" value={cursor} />}
-                {dayField}
-                <Button variant="secondary" type="submit">
-                  Filtrar por día
-                </Button>
-              </form>
-              <ScheduleAgenda rows={selected.rows} />
+              <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line-subtle pb-4">
+                <div className="min-w-0 space-y-1">
+                  <h2 className="break-words text-xl font-bold text-ink">{selected.group.name}</h2>
+                  <p className="text-xs text-muted">
+                    Estado: {selected.group.status === "final" ? "Finalizado" : "Archivado"}
+                  </p>
+                </div>
+
+                <form action="/horarios" aria-label="Filtrar horario por día" className="flex flex-wrap items-end gap-3">
+                  <input type="hidden" name="group" value={group} />
+                  {cursor && <input type="hidden" name="cursor" value={cursor} />}
+                  {dayField}
+                  <Button variant="secondary" type="submit">
+                    Filtrar por día
+                  </Button>
+                </form>
+              </div>
+
+              <ScheduleCuadro
+                rows={selected.rows}
+                group={selected.group}
+                meta={selected.meta}
+                activeDay={activeDay}
+              />
             </>
           ) : selected?.ok === false ? (
             <p role="alert" className="text-sm text-destructive">
               {selected.error}
             </p>
           ) : (
-            <p className="text-sm text-muted-foreground">Selecciona un grupo para ver su horario.</p>
+            <p className="text-sm text-muted">Selecciona un grupo para ver su horario en cuadro.</p>
           )}
         </section>
       </div>
@@ -193,22 +252,43 @@ export default async function SchedulesPage({
   }
 
   return (
-    <ScheduleTheme initialDark={theme.get("schedule_theme")?.value === "dark"}>
+    <ScheduleTheme>
       <header className="workspace-heading">
-        <div>
-          <p className="text-sm font-semibold text-brand">Coordinación académica</p>
+        <div className="space-y-1">
           <h1 className="text-3xl font-bold text-ink">Horarios</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Consulta por grupo y día sin modificar la planificación.</p>
+          <p className="max-w-2xl text-sm text-muted">
+            Consulta los cuadros oficiales por grupo y día, o revisa los horarios de trabajo en curso.
+          </p>
         </div>
-        <Link className={link} href="/dashboard">
+        <Link
+          className="focus-ring rounded-md border border-line bg-card px-3.5 py-2 text-sm font-semibold text-ink hover:bg-brandSoft"
+          href="/dashboard"
+        >
           Volver al panel
         </Link>
       </header>
-      <nav aria-label="Vistas de horarios" className="flex flex-wrap gap-3">
-        <Link href="/horarios" aria-current={!work ? "page" : undefined} className={link}>
+
+      <nav aria-label="Vistas de horarios" className="flex flex-wrap gap-2">
+        <Link
+          href="/horarios"
+          aria-current={!work ? "page" : undefined}
+          className={
+            !work
+              ? "focus-ring inline-flex min-h-10 items-center rounded-md border border-brand bg-brandSoft px-4 py-2 text-sm font-semibold text-brand"
+              : "focus-ring inline-flex min-h-10 items-center rounded-md border border-line bg-card px-4 py-2 text-sm font-semibold text-ink hover:bg-brandSoft/60"
+          }
+        >
           Horarios definidos
         </Link>
-        <Link href="/horarios?view=work" aria-current={work ? "page" : undefined} className={link}>
+        <Link
+          href="/horarios?view=work"
+          aria-current={work ? "page" : undefined}
+          className={
+            work
+              ? "focus-ring inline-flex min-h-10 items-center rounded-md border border-brand bg-brandSoft px-4 py-2 text-sm font-semibold text-brand"
+              : "focus-ring inline-flex min-h-10 items-center rounded-md border border-line bg-card px-4 py-2 text-sm font-semibold text-ink hover:bg-brandSoft/60"
+          }
+        >
           Horarios de trabajo
         </Link>
       </nav>
