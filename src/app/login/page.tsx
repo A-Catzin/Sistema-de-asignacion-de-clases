@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { LoginFeatureCarousel } from "@/features/auth/login-feature-carousel";
 import { LoginForm } from "@/features/auth/login-form";
 import { getCurrentServerSession } from "@/lib/auth/server-session";
 import type { SessionNotice } from "@/lib/auth/session-policy";
@@ -39,12 +40,10 @@ export default async function LoginPage({
 
   return (
     <main id="main-content" tabIndex={-1} className="app-workspace login-workspace">
-      <div className="login-intro">
+      <div className="login-intro dark:!bg-[#1e3a5f]">
         <h1>Sistema de Asignación de Clases</h1>
         <p>Planeación de materias, docentes y horarios del Tecnológico Universitario Playacar.</p>
-        <div className="login-timetable" aria-hidden="true">
-          <span /><span /><span /><span />
-        </div>
+        <LoginFeatureCarousel />
       </div>
       <section aria-labelledby="login-heading" className="login-panel">
         <h2 id="login-heading" className="text-xl font-bold text-ink">Iniciar sesión</h2>
