@@ -3,6 +3,7 @@ import "server-only";
 import {
   assertActiveActor,
   canReadCareer,
+  canReadTeacher,
   type ActorScope
 } from "@/domain/auth/authorization-policy";
 import { type ReportRow } from "@/domain/reports/csv";
@@ -19,6 +20,11 @@ export type ReportGroupOption = Readonly<{
   name: string;
   careerCode: string;
   status: string;
+}>;
+
+export type ReportTeacherOption = Readonly<{
+  id: string;
+  name: string;
 }>;
 
 export type ReportFailure = {
@@ -60,8 +66,11 @@ function formatSlotTime(
 
 export async function getReportData(
   actor: ActorScope,
-  options?: Readonly<{ groupId?: string }>
-): Promise<{ ok: true; rows: ReportRow[]; groups: ReportGroupOption[] } | ReportFailure> {
+  options?: Readonly<{ groupId?: string; teacherId?: string }>
+): Promise<
+  | { ok: true; rows: ReportRow[]; groups: ReportGroupOption[]; teachers: ReportTeacherOption[] }
+  | ReportFailure
+> {
   const authz = assertActiveActor(actor);
   if (!authz.ok) {
     return {
@@ -74,6 +83,7 @@ export async function getReportData(
 
   const db = getAdminFirestore();
   const groupIdFilter = options?.groupId?.trim() || undefined;
+  const teacherIdFilter = options?.teacherId?.trim() || undefined;
 
   if (groupIdFilter) {
     const targetGroupSnap = await db.collection("groups").doc(groupIdFilter).get();
@@ -97,8 +107,29 @@ export async function getReportData(
     }
   }
 
+  if (teacherIdFilter) {
+    const teacherAuthz = canReadTeacher(actor, teacherIdFilter);
+    if (!teacherAuthz.ok) {
+      return {
+        ok: false,
+        status: 403,
+        reason: teacherAuthz.reason,
+        error: "No tienes permiso para exportar o consultar ese docente."
+      };
+    }
+    const targetTeacherSnap = await db.collection("teachers").doc(teacherIdFilter).get();
+    if (!targetTeacherSnap.exists) {
+      return {
+        ok: false,
+        status: 404,
+        reason: "teacher-not-found",
+        error: "El docente solicitado no existe."
+      };
+    }
+  }
+
   if (actor!.role === "coordinator" && actor!.careerIds.length === 0) {
-    return { ok: true, rows: [], groups: [] };
+    return { ok: true, rows: [], groups: [], teachers: [] };
   }
 
   const isAdmin = isAdminRole(actor!.role);
@@ -175,7 +206,7 @@ export async function getReportData(
     const cycleIds = new Set<string>();
     const careerIds = new Set<string>();
     const subjectIds = new Set<string>();
-    const teacherIds = new Set<string>();
+    const teacherIds = new Set<string>(isAdmin ? [] : actor!.teacherIds);
     const blockIds = new Set<string>();
     const classroomIds = new Set<string>();
 
@@ -258,6 +289,7 @@ export async function getReportData(
   const sortedAssignments = assignmentDocs
     .map((doc) => ({ id: doc.id, data: doc.data() }))
     .filter(({ data }) => {
+      if (teacherIdFilter && String(data.teacherId ?? "") !== teacherIdFilter) return false;
       const groupId = String(data.groupId ?? "");
       const group = groupMap.get(groupId);
       if (!group) return false;
@@ -300,5 +332,16 @@ export async function getReportData(
     };
   });
 
-  return { ok: true, rows, groups };
+  const allowedTeacherIds = new Set(actor!.teacherIds);
+  const teachers: ReportTeacherOption[] = teacherDocs
+    .map((doc) => {
+      const data = doc.data();
+      if (data.active !== true) return null;
+      if (!isAdmin && !allowedTeacherIds.has(doc.id)) return null;
+      return { id: doc.id, name: String(data.name ?? doc.id) };
+    })
+    .filter((item): item is ReportTeacherOption => item !== null)
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
+
+  return { ok: true, rows, groups, teachers };
 }

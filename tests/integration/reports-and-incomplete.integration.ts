@@ -339,6 +339,159 @@ test("T21: scoped reports, 10-column CSV escaping/formula neutralization, auth d
   assert.ok(adminReport.rows.some((r) => r.grupo === `ISC-1A-${runId}`));
   assert.ok(adminReport.rows.some((r) => r.grupo === `DER-1A-${runId}`));
 
+  // 5. Quick CSV exports (templates, catalogs, teacher/group schedules) and /api/reportes/csv?teacherId=.
+  const coordTeacherReportRes = await fetch(
+    `${baseUrl}/api/reportes/csv?teacherId=${teacherIscId}`,
+    { headers: { Cookie: coordIscCookie } }
+  );
+  assert.equal(coordTeacherReportRes.status, 200);
+  const coordTeacherReportCsv = await coordTeacherReportRes.text();
+  assert.equal(
+    coordTeacherReportCsv.split("\n")[0],
+    "Ciclo,Carrera,Grupo,Modalidad,Turno,Materia,Docente,Dia,Hora,Aula"
+  );
+  assert.equal(coordTeacherReportCsv.includes(`ISC-1A-${runId}`), true);
+
+  const foreignTeacherReportRes = await fetch(
+    `${baseUrl}/api/reportes/csv?teacherId=${teacherDerId}`,
+    { headers: { Cookie: coordIscCookie } }
+  );
+  assert.equal(foreignTeacherReportRes.status, 403);
+
+  for (const kind of ["teachers", "subjects", "groups", "classrooms"] as const) {
+    const tplRes = await fetch(`${baseUrl}/api/csv/export?kind=${kind}&template=1`, {
+      headers: { Cookie: coordIscCookie }
+    });
+    assert.equal(tplRes.status, 200);
+    assert.match(tplRes.headers.get("content-type") ?? "", /text\/csv/i);
+    const tplBytes = new Uint8Array(await tplRes.arrayBuffer());
+    assert.deepEqual([...tplBytes.slice(0, 3)], [0xef, 0xbb, 0xbf]);
+
+    const expRes = await fetch(`${baseUrl}/api/csv/export?kind=${kind}`, {
+      headers: { Cookie: coordIscCookie }
+    });
+    assert.equal(expRes.status, 200);
+  }
+
+  const teacherScheduleCsvRes = await fetch(
+    `${baseUrl}/api/csv/export?kind=teacher-schedule&teacherId=${teacherIscId}`,
+    { headers: { Cookie: coordIscCookie } }
+  );
+  assert.equal(teacherScheduleCsvRes.status, 200);
+  const teacherScheduleCsv = await teacherScheduleCsvRes.text();
+  assert.ok(teacherScheduleCsv.includes(`"'=SUM(A1:A2)`));
+  assert.equal(teacherScheduleCsv.includes(groupDerId), false);
+
+  const groupScheduleCsvRes = await fetch(
+    `${baseUrl}/api/csv/export?kind=group-schedule&groupId=${groupIscId}`,
+    { headers: { Cookie: coordIscCookie } }
+  );
+  assert.equal(groupScheduleCsvRes.status, 200);
+  const groupScheduleCsv = await groupScheduleCsvRes.text();
+  assert.ok(groupScheduleCsv.includes(`ISC-1A-${runId}`));
+
+  // 6. Bulk CSV import: classrooms Admin-only (403 for coordinator), teachers/subjects/groups allowed for coordinator in scope.
+  const postCsv = (cookie: string, kind: string, csvText: string) =>
+    fetch(`${baseUrl}/api/csv/import`, {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        Origin: baseUrl
+      },
+      body: JSON.stringify({ kind, csvText })
+    });
+
+  const coordClassroomsDenied = await postCsv(
+    coordIscCookie,
+    "classrooms",
+    `Aula,Tipo,Capacidad\nAula Prohibida ${runId},General,30`
+  );
+  assert.equal(coordClassroomsDenied.status, 403);
+
+  const adminRoomName = `Aula CSV ${runId}`;
+  const adminClassroomsRes = await postCsv(
+    adminCookie,
+    "classrooms",
+    `Aula,Tipo,Capacidad\n${adminRoomName},Laboratorio,28`
+  );
+  assert.equal(adminClassroomsRes.status, 200);
+  const adminRoomsBody = (await adminClassroomsRes.json()) as {
+    summary: { createdCount: number; skippedOrLinkedCount: number; errorCount: number };
+  };
+  assert.equal(adminRoomsBody.summary.createdCount, 1);
+  assert.equal(adminRoomsBody.summary.errorCount, 0);
+
+  const adminClassroomsRetry = await postCsv(
+    adminCookie,
+    "classrooms",
+    `Aula,Tipo,Capacidad\n${adminRoomName},Laboratorio,28`
+  );
+  assert.equal(adminClassroomsRetry.status, 200);
+  assert.equal(
+    ((await adminClassroomsRetry.json()) as { summary: { skippedOrLinkedCount: number } }).summary
+      .skippedOrLinkedCount,
+    1
+  );
+
+  // Coordinator imports teachers CSV: 1 new + 1 already owned by DER (must deduplicate & link without failing).
+  await adminDb.collection("teachers").doc(teacherDerId).update({
+    email: `der.shared.${runId}@demo.local`
+  });
+  const coordTeachersRes = await postCsv(
+    coordIscCookie,
+    "teachers",
+    `Nombre;Correo;HorasMaximas\nDocente Nuevo CSV ${runId};nuevo.csv.${runId}@demo.local;45\nDocente DER ${runId};der.shared.${runId}@demo.local;30`
+  );
+  assert.equal(coordTeachersRes.status, 200);
+  const coordTeachersBody = (await coordTeachersRes.json()) as {
+    summary: { createdCount: number; skippedOrLinkedCount: number; errorCount: number };
+  };
+  assert.equal(coordTeachersBody.summary.createdCount, 1);
+  assert.equal(coordTeachersBody.summary.skippedOrLinkedCount, 1);
+  assert.equal(coordTeachersBody.summary.errorCount, 0);
+  const linkedDoc = await adminDb
+    .collection("coordinatorTeachers")
+    .doc(`${coordIscUser.uid}__${teacherDerId}`)
+    .get();
+  assert.equal(linkedDoc.exists, true);
+
+  // Coordinator imports subjects CSV: own career created, foreign career rejected as row error.
+  const iscCareerCode = `ISC_${runId.toUpperCase()}`;
+  const derCareerCode = `DER_${runId.toUpperCase()}`;
+  const newSubCode = `CSV_${runId.slice(0, 6).toUpperCase()}`;
+  const coordSubjectsRes = await postCsv(
+    coordIscCookie,
+    "subjects",
+    `Carrera,Clave,Materia,Cuatrimestre,HorasSemanales\n${iscCareerCode},${newSubCode},Compiladores ${runId},5,4.5\n${derCareerCode},FOR99,Ajena ${runId},2,3`
+  );
+  assert.equal(coordSubjectsRes.status, 200);
+  const coordSubjectsBody = (await coordSubjectsRes.json()) as {
+    summary: { createdCount: number; errorCount: number };
+  };
+  assert.equal(coordSubjectsBody.summary.createdCount, 1);
+  assert.equal(coordSubjectsBody.summary.errorCount, 1);
+
+  // Coordinator imports groups CSV: created in active cycle with subject code attached, idempotent on retry.
+  const csvGroupName = `ISC-CSV-${runId}`;
+  const groupsCsv = `Carrera,Grupo,Cuatrimestre,Modalidad,Turno,Aula,Ciclo,Materias\n${iscCareerCode},${csvGroupName},5,escolarizado,vespertino,${adminRoomName},,${newSubCode}`;
+  const coordGroupsRes = await postCsv(coordIscCookie, "groups", groupsCsv);
+  assert.equal(coordGroupsRes.status, 200);
+  const coordGroupsBody = (await coordGroupsRes.json()) as {
+    summary: { createdCount: number; skippedOrLinkedCount: number; errorCount: number };
+  };
+  assert.equal(coordGroupsBody.summary.createdCount, 1);
+  assert.equal(coordGroupsBody.summary.errorCount, 0);
+
+  const coordGroupsRetry = await postCsv(coordIscCookie, "groups", groupsCsv);
+  assert.equal(coordGroupsRetry.status, 200);
+  assert.equal(
+    ((await coordGroupsRetry.json()) as { summary: { skippedOrLinkedCount: number } }).summary
+      .skippedOrLinkedCount,
+    1
+  );
+
   // Cleanup synthetic docs & users.
   await Promise.all([
     adminAuth.deleteUsers([adminUser.uid, coordIscUser.uid, coordDerUser.uid]),

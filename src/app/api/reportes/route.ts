@@ -15,7 +15,8 @@ export async function GET(request: NextRequest) {
   }
 
   const groupId = request.nextUrl.searchParams.get("groupId")?.trim() || undefined;
-  const result = await getReportData(scope.actor, { groupId });
+  const teacherId = request.nextUrl.searchParams.get("teacherId")?.trim() || undefined;
+  const result = await getReportData(scope.actor, { groupId, teacherId });
   if (!result.ok) {
     return NextResponse.json(
       { ok: false, reason: result.reason, error: result.error },
@@ -28,7 +29,8 @@ export async function GET(request: NextRequest) {
       ok: true,
       total: result.rows.length,
       rows: result.rows,
-      groups: result.groups
+      groups: result.groups,
+      teachers: result.teachers
     },
     { status: 200, headers: noStoreHeaders }
   );

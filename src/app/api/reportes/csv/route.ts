@@ -16,7 +16,8 @@ export async function GET(request: NextRequest) {
   }
 
   const groupId = request.nextUrl.searchParams.get("groupId")?.trim() || undefined;
-  const result = await getReportData(scope.actor, { groupId });
+  const teacherId = request.nextUrl.searchParams.get("teacherId")?.trim() || undefined;
+  const result = await getReportData(scope.actor, { groupId, teacherId });
   if (!result.ok) {
     return NextResponse.json(
       { ok: false, reason: result.reason, error: result.error },
@@ -26,9 +27,12 @@ export async function GET(request: NextRequest) {
 
   const csv = rowsToCsv(result.rows);
   const safeGroupSlug = groupId ? groupId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 16) : "";
+  const safeTeacherSlug = teacherId ? teacherId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 16) : "";
   const filename = safeGroupSlug
     ? `reporte-grupo-${safeGroupSlug}.csv`
-    : `reporte-completo-${new Date().toISOString().slice(0, 10)}.csv`;
+    : safeTeacherSlug
+      ? `reporte-docente-${safeTeacherSlug}.csv`
+      : `reporte-completo-${new Date().toISOString().slice(0, 10)}.csv`;
 
   return new NextResponse(csv, {
     status: 200,
