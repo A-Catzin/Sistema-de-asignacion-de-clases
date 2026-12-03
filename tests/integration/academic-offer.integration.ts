@@ -444,20 +444,60 @@ test("T12: academic offer CRUD, relational validation, scope filtering, and atom
   assert.equal(subAudits.length, 3);
   assert.ok(subAudits.some((event) => event.correlationId === subCorr));
 
+  // 7. Coordinator creates a subject in own career (201) and is rejected in foreign career (403).
+  const coordForeignSubRes = await fetch(`${baseUrl}/api/academic/subjects`, {
+    method: "POST",
+    headers: {
+      Cookie: coordCookie,
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      Origin: baseUrl
+    },
+    body: JSON.stringify({
+      careerId: admCareer.id,
+      code: `CFOR_${runId}`,
+      name: `Materia Ajena ${runId}`,
+      quarter: 2,
+      defaultHours: 3
+    })
+  });
+  assert.equal(coordForeignSubRes.status, 403);
+
+  const coordOwnSubRes = await fetch(`${baseUrl}/api/academic/subjects`, {
+    method: "POST",
+    headers: {
+      Cookie: coordCookie,
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      Origin: baseUrl
+    },
+    body: JSON.stringify({
+      careerId: iscCareer.id,
+      code: `COWN_${runId}`,
+      name: `Materia Propia ${runId}`,
+      quarter: 4,
+      defaultHours: 3.5,
+      requiredProfileCodes: [profileA]
+    })
+  });
+  assert.equal(coordOwnSubRes.status, 201);
+  const coordOwnSub = ((await coordOwnSubRes.json()) as { subject: { id: string } }).subject;
+
   // Cleanup synthetic docs & users.
+  const subjectIdsToClean = [iscSub.id, admSub.id, coordOwnSub.id];
   const auditToDelete = await adminDb
     .collection("auditEvents")
-    .where("entityId", "in", [profileA, profileB, iscCareer.id, admCareer.id, iscSub.id, admSub.id])
+    .where("entityId", "in", [profileA, profileB, iscCareer.id, admCareer.id, ...subjectIdsToClean])
     .get();
 
   const [keysSnap, codesSnap] = await Promise.all([
     adminDb
       .collection("subjectKeys")
-      .where("subjectId", "in", [iscSub.id, admSub.id])
+      .where("subjectId", "in", subjectIdsToClean)
       .get(),
     adminDb
       .collection("subjectCodes")
-      .where("subjectId", "in", [iscSub.id, admSub.id])
+      .where("subjectId", "in", subjectIdsToClean)
       .get()
   ]);
 
@@ -478,6 +518,8 @@ test("T12: academic offer CRUD, relational validation, scope filtering, and atom
     adminDb.collection("careerCodes").doc(admCode).delete(),
     adminDb.collection("subjects").doc(iscSub.id).delete(),
     adminDb.collection("subjects").doc(admSub.id).delete(),
-    adminDb.collection("subjectRequirements").doc(`${iscSub.id}__${profileA}`).delete()
+    adminDb.collection("subjects").doc(coordOwnSub.id).delete(),
+    adminDb.collection("subjectRequirements").doc(`${iscSub.id}__${profileA}`).delete(),
+    adminDb.collection("subjectRequirements").doc(`${coordOwnSub.id}__${profileA}`).delete()
   ]);
 });

@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { escapeCsvCell, REPORT_CSV_HEADERS, rowsToCsv } from "../../src/domain/reports/csv";
+import {
+  escapeCsvCell,
+  normalizeCsvHeaderKey,
+  parseCsvRecords,
+  REPORT_CSV_HEADERS,
+  rowsToCsv,
+  serializeCsv
+} from "../../src/domain/reports/csv";
 import { evaluateIncompleteData } from "../../src/domain/reports/incomplete-data";
 
 const rootDir = path.resolve(__dirname, "../..");
@@ -60,6 +67,37 @@ describe("T21 CSV serialization, formula neutralization, and incomplete-data ind
     expect(lines[1]).toBe(
       '"2026-3","ISC","ISC-3A","escolarizado","matutino","Bases de Datos","Dra. Ana","LUN","08:00-09:30","A-101"'
     );
+  });
+
+  it("parses comma and semicolon CSVs with BOM, quotes, accented headers, and formula-safe serialization", () => {
+    expect(normalizeCsvHeaderKey("\uFEFFHoras Máximas")).toBe("horasmaximas");
+
+    const semicolonCsv =
+      '\uFEFFNombre;Correo;Especialidades\r\n"Dra. Ana, PhD";ana@demo.local;"ING_SIS|MAT"\r\n\r\n"Mtro. ""Luis""";luis@demo.local;DER_GEN';
+    const parsed = parseCsvRecords(semicolonCsv);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.rows).toHaveLength(2);
+      expect(parsed.rows[0]).toEqual({
+        lineNumber: 2,
+        values: {
+          nombre: "Dra. Ana, PhD",
+          correo: "ana@demo.local",
+          especialidades: "ING_SIS|MAT"
+        }
+      });
+      expect(parsed.rows[1].values.nombre).toBe('Mtro. "Luis"');
+    }
+
+    const tooMany = parseCsvRecords("Nombre\nA\nB\nC", 2);
+    expect(tooMany.ok).toBe(false);
+
+    const unclosed = parseCsvRecords('Nombre\n"Sin cerrar');
+    expect(unclosed.ok).toBe(false);
+
+    const out = serializeCsv(["Nombre", "Formula"], [["Ana", "=SUM(A1:A2)"]]);
+    expect(out.startsWith("\uFEFF")).toBe(true);
+    expect(out).toContain(`"'=SUM(A1:A2)"`);
   });
 
   it("AC36 + PD-10: detects incomplete indicators across teachers, subjects, groups, and assignments", () => {

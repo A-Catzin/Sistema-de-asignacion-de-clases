@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { listTeachers, upsertTeacher } from "@/application/teachers/teacher-service";
-import { requireActiveAdminModule, requireModuleAccess } from "@/lib/auth/server-scope";
+import { requireModuleAccess } from "@/lib/auth/server-scope";
 import { checkRequestCsrf, noStoreHeaders } from "@/lib/auth/session-cookie";
 
 export const dynamic = "force-dynamic";
@@ -37,11 +37,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const admin = await requireActiveAdminModule("docentes");
-  if (!admin.ok) {
+  const scope = await requireModuleAccess("docentes");
+  if (!scope.ok) {
     return NextResponse.json(
-      { ok: false, reason: admin.reason, error: "No autorizado." },
-      { status: admin.status, headers: noStoreHeaders }
+      { ok: false, reason: scope.reason, error: "No autorizado." },
+      { status: scope.status, headers: noStoreHeaders }
     );
   }
 
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
   }
 
   const correlationId = request.headers.get("x-correlation-id") ?? undefined;
-  const saved = await upsertTeacher(admin.actor, body, correlationId);
+  const saved = await upsertTeacher(scope.actor, body, correlationId);
   if (!saved.ok) {
     return NextResponse.json(
       { ok: false, reason: saved.reason, error: saved.error },
@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
   }
 
   return NextResponse.json(
-    { ok: true, teacher: saved.teacher },
+    { ok: true, teacher: saved.teacher, linkedExisting: Boolean(saved.linkedExisting) },
     { status: saved.created ? 201 : 200, headers: noStoreHeaders }
   );
 }

@@ -134,6 +134,7 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
 
   const adminCookie = await createSessionCookie(adminEmail, password);
   const coordIscCookie = await createSessionCookie(coordIscEmail, password);
+  const coordDerCookie = await createSessionCookie(coordDerEmail, password);
 
   const profileA = `ING_${runId.toUpperCase()}`;
   const profileB = `RED_${runId.toUpperCase()}`;
@@ -155,7 +156,7 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
     assert.equal(res.status, 201);
   }
 
-  // 2. CSRF rejected (403) and coordinator cannot create teachers (403).
+  // 2. CSRF rejected (403) and coordinator cannot overwrite an existing teacher by ID via POST (403).
   const csrfPost = await fetch(`${baseUrl}/api/teachers`, {
     method: "POST",
     headers: { Cookie: adminCookie, "Content-Type": "application/json" },
@@ -163,7 +164,7 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
   });
   assert.equal(csrfPost.status, 403);
 
-  const coordCreateDenied = await fetch(`${baseUrl}/api/teachers`, {
+  const coordIdUpdateDenied = await fetch(`${baseUrl}/api/teachers`, {
     method: "POST",
     headers: {
       Cookie: coordIscCookie,
@@ -171,9 +172,9 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
       "X-Requested-With": "XMLHttpRequest",
       Origin: baseUrl
     },
-    body: JSON.stringify({ name: `Docente Coord ${runId}`, maxHours: 10 })
+    body: JSON.stringify({ id: `any-${runId}`, name: `Docente Coord ${runId}`, maxHours: 10 })
   });
-  assert.equal(coordCreateDenied.status, 403);
+  assert.equal(coordIdUpdateDenied.status, 403);
 
   // Missing profile -> 400.
   const badProfileRes = await fetch(`${baseUrl}/api/teachers`, {
@@ -418,7 +419,57 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
   });
   assert.equal(coordUnlinkedDenied.status, 403);
 
-  // 7. Verify atomic audit events recorded for sharedTeacher.
+  // 7. Coordinator creates a new teacher (forced 20h cap, auto-linked) and second coordinator deduplicates & links without duplicating.
+  const coordNewTeacherRes = await fetch(`${baseUrl}/api/teachers`, {
+    method: "POST",
+    headers: {
+      Cookie: coordIscCookie,
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      Origin: baseUrl
+    },
+    body: JSON.stringify({
+      name: `Docente Coord ${runId}`,
+      email: `coord.doc.${runId}@institucion.test`,
+      maxHours: 40,
+      availableProfileCodes: [profileA]
+    })
+  });
+  assert.equal(coordNewTeacherRes.status, 201);
+  const coordCreatedPayload = (await coordNewTeacherRes.json()) as {
+    teacher: { id: string; maxHoursHundredths: number; availableProfileCodes: string[]; coordinators: Array<{ id: string }> };
+    linkedExisting: boolean;
+  };
+  assert.equal(coordCreatedPayload.linkedExisting, false);
+  assert.equal(coordCreatedPayload.teacher.maxHoursHundredths, 2000);
+  assert.ok(coordCreatedPayload.teacher.coordinators.some((c) => c.id === coordIscUser.uid));
+
+  const coordDerLinkRes = await fetch(`${baseUrl}/api/teachers`, {
+    method: "POST",
+    headers: {
+      Cookie: coordDerCookie,
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      Origin: baseUrl
+    },
+    body: JSON.stringify({
+      name: `  docente coord ${runId}  `,
+      email: `coord.doc.${runId}@institucion.test`,
+      availableProfileCodes: [profileB]
+    })
+  });
+  assert.equal(coordDerLinkRes.status, 200);
+  const coordDerLinkedPayload = (await coordDerLinkRes.json()) as {
+    teacher: { id: string; maxHoursHundredths: number; availableProfileCodes: string[]; coordinators: Array<{ id: string }> };
+    linkedExisting: boolean;
+  };
+  assert.equal(coordDerLinkedPayload.linkedExisting, true);
+  assert.equal(coordDerLinkedPayload.teacher.id, coordCreatedPayload.teacher.id);
+  assert.equal(coordDerLinkedPayload.teacher.maxHoursHundredths, 2000);
+  assert.deepEqual(coordDerLinkedPayload.teacher.availableProfileCodes.sort(), [profileA, profileB].sort());
+  assert.equal(coordDerLinkedPayload.teacher.coordinators.length, 2);
+
+  // 8. Verify atomic audit events recorded for sharedTeacher.
   const auditRes = await fetch(`${baseUrl}/api/admin/audit?entityId=${sharedTeacher.id}`, {
     headers: { Cookie: adminCookie }
   });
@@ -430,22 +481,23 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
   assert.ok(auditEvents.some((event) => event.correlationId === createCorr));
 
   // Cleanup synthetic docs & users.
+  const teacherIdsToClean = [sharedTeacher.id, derOnlyTeacher.id, coordCreatedPayload.teacher.id];
   const [auditToDelete, namesSnap, availProfilesSnap, coordTeacherSnap] = await Promise.all([
     adminDb
       .collection("auditEvents")
-      .where("entityId", "in", [profileA, profileB, sharedTeacher.id, derOnlyTeacher.id])
+      .where("entityId", "in", [profileA, profileB, ...teacherIdsToClean])
       .get(),
     adminDb
       .collection("teacherNames")
-      .where("teacherId", "in", [sharedTeacher.id, derOnlyTeacher.id])
+      .where("teacherId", "in", teacherIdsToClean)
       .get(),
     adminDb
       .collection("teacherAvailableProfiles")
-      .where("teacherId", "in", [sharedTeacher.id, derOnlyTeacher.id])
+      .where("teacherId", "in", teacherIdsToClean)
       .get(),
     adminDb
       .collection("coordinatorTeachers")
-      .where("teacherId", "in", [sharedTeacher.id, derOnlyTeacher.id])
+      .where("teacherId", "in", teacherIdsToClean)
       .get()
   ]);
 
@@ -468,6 +520,7 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
     adminDb.collection("teacherProfiles").doc(profileB).delete(),
     adminDb.collection("teachers").doc(sharedTeacher.id).delete(),
     adminDb.collection("teachers").doc(derOnlyTeacher.id).delete(),
+    adminDb.collection("teachers").doc(coordCreatedPayload.teacher.id).delete(),
     adminDb.collection("groups").doc(secretGroupIscId).delete(),
     adminDb.collection("groups").doc(secretGroupDerId).delete(),
     adminDb.collection("assignments").doc(asgIscActiveId).delete(),

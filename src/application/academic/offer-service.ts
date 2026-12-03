@@ -19,6 +19,7 @@ import {
 import { buildAuditRecord } from "@/domain/audit/audit-catalog";
 import {
   assertActiveActor,
+  canCreateSubject,
   canManageUsersAndAdminCatalogs,
   canReadCareer,
   type ActorScope
@@ -350,8 +351,8 @@ export async function upsertSubjectWithRequirements(
   rawInput: unknown,
   correlationId: string = randomUUID()
 ): Promise<{ ok: true; created: boolean; subject: SubjectWithRequirements } | OfferFailure> {
-  const authz = canManageUsersAndAdminCatalogs(actor);
-  if (!authz.ok) return authzFailure(authz.reason);
+  const activeAuthz = assertActiveActor(actor);
+  if (!activeAuthz.ok) return authzFailure(activeAuthz.reason);
 
   const parsed = subjectInputSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -362,6 +363,11 @@ export async function upsertSubjectWithRequirements(
       error: parsed.error.issues.map((issue) => issue.message).join(" ")
     };
   }
+
+  const authz = parsed.data.id
+    ? canManageUsersAndAdminCatalogs(actor)
+    : canCreateSubject(actor, parsed.data.careerId);
+  if (!authz.ok) return authzFailure(authz.reason);
 
   if (!isValidSubjectCode(parsed.data.code)) {
     return {

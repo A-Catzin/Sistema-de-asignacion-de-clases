@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   assertActiveActor,
   canAccessCohort,
+  canCreateSubject,
+  canCreateTeacher,
   canManageUsersAndAdminCatalogs,
   canMutateAssignment,
   canMutateGroup,
@@ -75,6 +77,14 @@ describe("T10 role and scope authorization policy", () => {
     expect(
       canUpdateTeacher(admin, { teacherId: "teacher-1", changesGeneralFields: true })
     ).toEqual({ ok: true });
+
+    expect(canCreateTeacher(admin)).toEqual({ ok: true });
+    expect(canCreateTeacher(coordA)).toEqual({ ok: true });
+    expect(canCreateTeacher(null)).toEqual({ ok: false, reason: "unauthenticated-or-inactive" });
+
+    expect(canCreateSubject(admin, "career-2")).toEqual({ ok: true });
+    expect(canCreateSubject(coordA, "career-1")).toEqual({ ok: true });
+    expect(canCreateSubject(coordA, "career-2")).toEqual({ ok: false, reason: "forbidden-scope" });
   });
 
   it("enforces modality/shift combinations and custom schedule block ownership", () => {

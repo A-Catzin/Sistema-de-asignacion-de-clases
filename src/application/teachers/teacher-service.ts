@@ -10,6 +10,7 @@ import {
 import { buildAuditRecord } from "@/domain/audit/audit-catalog";
 import {
   assertActiveActor,
+  canCreateTeacher,
   canManageUsersAndAdminCatalogs,
   canUpdateTeacher,
   type ActorScope
@@ -360,10 +361,11 @@ export async function listTeachers(
 export async function upsertTeacher(
   actor: ActorScope,
   rawInput: unknown,
-  correlationId: string = randomUUID()
-): Promise<{ ok: true; created: boolean; teacher: TeacherSummary } | TeacherFailure> {
-  const authz = canManageUsersAndAdminCatalogs(actor);
-  if (!authz.ok) return authzFailure(authz.reason);
+  correlationId: string = randomUUID(),
+  options?: Readonly<{ deduplicateExisting?: boolean }>
+): Promise<{ ok: true; created: boolean; linkedExisting?: boolean; teacher: TeacherSummary } | TeacherFailure> {
+  const activeAuthz = assertActiveActor(actor);
+  if (!activeAuthz.ok) return authzFailure(activeAuthz.reason);
 
   const parsed = upsertTeacherInputSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -373,6 +375,15 @@ export async function upsertTeacher(
       reason: "validation-error",
       error: parsed.error.issues.map((issue) => issue.message).join(" ")
     };
+  }
+
+  const actorIsAdmin = isAdminRole(actor!.role);
+  if (parsed.data.id) {
+    const adminAuthz = canManageUsersAndAdminCatalogs(actor);
+    if (!adminAuthz.ok) return authzFailure(adminAuthz.reason);
+  } else {
+    const createAuthz = canCreateTeacher(actor);
+    if (!createAuthz.ok) return authzFailure(createAuthz.reason);
   }
 
   for (const rawCode of parsed.data.availableProfileCodes) {
@@ -388,19 +399,47 @@ export async function upsertTeacher(
 
   const availableProfileCodes = uniqueValidProfileCodes(parsed.data.availableProfileCodes).sort();
   const normalizedName = normalizeTextKey(parsed.data.name);
-  const maxHoursHundredths = teacherMaxHoursToHundredths(parsed.data.maxHours);
-  const responsibleCoordinatorId = parsed.data.responsibleCoordinatorId?.trim() || null;
-  const hasExplicitCoordinatorLinks = parsed.data.coordinatorIds !== undefined;
-  const requestedCoordinatorSet = new Set(parsed.data.coordinatorIds ?? []);
+  const normalizedEmail = parsed.data.email?.trim().toLowerCase() || null;
+  const selfCoordinatorId = !actorIsAdmin ? (actor!.coordinatorId ?? actor!.uid) : null;
+
+  const maxHoursHundredths = actorIsAdmin
+    ? teacherMaxHoursToHundredths(parsed.data.maxHours)
+    : teacherMaxHoursToHundredths(20);
+  const responsibleCoordinatorId = actorIsAdmin
+    ? parsed.data.responsibleCoordinatorId?.trim() || null
+    : selfCoordinatorId;
+  const hasExplicitCoordinatorLinks = actorIsAdmin
+    ? parsed.data.coordinatorIds !== undefined
+    : true;
+  const requestedCoordinatorSet = new Set(
+    actorIsAdmin
+      ? parsed.data.coordinatorIds ?? []
+      : selfCoordinatorId
+        ? [selfCoordinatorId]
+        : []
+  );
   if (responsibleCoordinatorId) {
     requestedCoordinatorSet.add(responsibleCoordinatorId);
   }
 
+  const shouldDeduplicate = !parsed.data.id && (!actorIsAdmin || options?.deduplicateExisting === true);
   const teacherId = parsed.data.id ?? randomUUID();
   const newNameLockId = teacherNameKey(normalizedName);
   const db = getAdminFirestore();
   const teacherRef = db.collection("teachers").doc(teacherId);
   const newNameLockRef = db.collection("teacherNames").doc(newNameLockId);
+
+  let preMatchedTeacherIdByEmail: string | null = null;
+  if (shouldDeduplicate && normalizedEmail) {
+    const emailSnap = await db
+      .collection("teachers")
+      .where("email", "==", normalizedEmail)
+      .limit(1)
+      .get();
+    if (!emailSnap.empty) {
+      preMatchedTeacherIdByEmail = emailSnap.docs[0].id;
+    }
+  }
 
   const txResult = await db.runTransaction(async (tx) => {
     const existingTeacherSnap = parsed.data.id ? await tx.get(teacherRef) : null;
@@ -414,7 +453,12 @@ export async function upsertTeacher(
     }
 
     const nameLockSnap = await tx.get(newNameLockRef);
-    if (nameLockSnap.exists && nameLockSnap.data()?.teacherId !== teacherId) {
+    const nameMatchedTeacherId =
+      nameLockSnap.exists && typeof nameLockSnap.data()?.teacherId === "string"
+        ? String(nameLockSnap.data()?.teacherId)
+        : null;
+
+    if (!shouldDeduplicate && nameMatchedTeacherId && nameMatchedTeacherId !== teacherId) {
       return {
         ok: false as const,
         status: 409 as const,
@@ -433,6 +477,109 @@ export async function upsertTeacher(
         reason: "profile-not-found",
         error: "Uno o más perfiles seleccionados no existen."
       };
+    }
+
+    // Deduplication path for coordinator creates or CSV bulk imports: reuse existing teacher,
+    // link coordinator, and add-only merge profiles without overwriting general fields or maxHours.
+    const dedupeCandidateId = shouldDeduplicate
+      ? nameMatchedTeacherId ?? preMatchedTeacherIdByEmail
+      : null;
+
+    if (dedupeCandidateId) {
+      const candidateRef = db.collection("teachers").doc(dedupeCandidateId);
+      const [candidateSnap, existingProfilesSnap, existingCoordLinksSnap] = await Promise.all([
+        tx.get(candidateRef),
+        tx.get(db.collection("teacherAvailableProfiles").where("teacherId", "==", dedupeCandidateId)),
+        tx.get(db.collection("coordinatorTeachers").where("teacherId", "==", dedupeCandidateId))
+      ]);
+
+      if (candidateSnap.exists) {
+        const existingTeacher = candidateSnap.data() as StoredTeacherDoc;
+        const previousProfiles = existingProfilesSnap.docs
+          .map((doc) => String(doc.data().profileCode ?? ""))
+          .filter(Boolean)
+          .sort();
+        const previousCoordIds = existingCoordLinksSnap.docs
+          .map((doc) => String(doc.data().coordinatorId ?? ""))
+          .filter(Boolean)
+          .sort();
+
+        const coordIdsToAdd = actorIsAdmin
+          ? [...requestedCoordinatorSet].filter((id) => !previousCoordIds.includes(id))
+          : selfCoordinatorId && !previousCoordIds.includes(selfCoordinatorId)
+            ? [selfCoordinatorId]
+            : [];
+
+        if (coordIdsToAdd.length > 0) {
+          const coordSnaps = await Promise.all(
+            coordIdsToAdd.map((coordId) => tx.get(db.collection("coordinators").doc(coordId)))
+          );
+          if (coordSnaps.some((snap) => !snap.exists || snap.data()?.active !== true)) {
+            return {
+              ok: false as const,
+              status: 400 as const,
+              reason: "coordinator-not-found",
+              error: "Uno o más coordinadores seleccionados no existen o están inactivos."
+            };
+          }
+        }
+
+        const prevProfileSet = new Set(previousProfiles);
+        const profilesToAdd = availableProfileCodes.filter((code) => !prevProfileSet.has(code));
+        const nowIso = new Date().toISOString();
+
+        for (const code of profilesToAdd) {
+          tx.set(db.collection("teacherAvailableProfiles").doc(`${dedupeCandidateId}__${code}`), {
+            teacherId: dedupeCandidateId,
+            profileCode: code,
+            createdAtIso: nowIso
+          });
+        }
+        for (const coordId of coordIdsToAdd) {
+          tx.set(db.collection("coordinatorTeachers").doc(`${coordId}__${dedupeCandidateId}`), {
+            coordinatorId: coordId,
+            teacherId: dedupeCandidateId,
+            createdAtIso: nowIso
+          });
+        }
+
+        if (profilesToAdd.length > 0 || coordIdsToAdd.length > 0) {
+          const mergedProfiles = [...new Set([...previousProfiles, ...profilesToAdd])].sort();
+          const mergedCoordIds = [...new Set([...previousCoordIds, ...coordIdsToAdd])].sort();
+          tx.update(candidateRef, { updatedAtIso: nowIso });
+          queueAuditEventInTransaction(
+            tx,
+            buildAuditRecord({
+              id: randomUUID(),
+              eventType: "teacher.upsert",
+              entityType: "teacher",
+              entityId: dedupeCandidateId,
+              actorUid: actor!.uid,
+              actorRole: actor!.role,
+              correlationId,
+              occurredAtIso: nowIso,
+              before: {
+                ...existingTeacher,
+                availableProfileCodes: previousProfiles,
+                coordinatorIds: previousCoordIds
+              },
+              after: {
+                ...existingTeacher,
+                updatedAtIso: nowIso,
+                availableProfileCodes: mergedProfiles,
+                coordinatorIds: mergedCoordIds
+              }
+            })
+          );
+        }
+
+        return {
+          ok: true as const,
+          created: false,
+          linkedExisting: true,
+          teacherId: dedupeCandidateId
+        };
+      }
     }
 
     const [existingProfilesSnap, existingCoordLinksSnap, teacherAssignmentsSnap] = await Promise.all([
@@ -494,10 +641,10 @@ export async function upsertTeacher(
       id: teacherId,
       name: parsed.data.name,
       normalizedName,
-      email: parsed.data.email?.trim() || null,
+      email: normalizedEmail,
       notes: parsed.data.notes?.trim() || null,
       maxHoursHundredths,
-      active: parsed.data.active,
+      active: actorIsAdmin ? parsed.data.active : true,
       responsibleCoordinatorId,
       createdAtIso: previousTeacher?.createdAtIso ?? nowIso,
       updatedAtIso: nowIso
@@ -575,12 +722,17 @@ export async function upsertTeacher(
       })
     );
 
-    return { ok: true as const, created: !previousTeacher, teacherId };
+    return { ok: true as const, created: !previousTeacher, linkedExisting: false, teacherId };
   });
 
   if (!txResult.ok) return txResult;
 
-  const refreshed = await listTeachers(actor);
+  const effectiveActor: ActorScope =
+    actor && !actorIsAdmin
+      ? { ...actor, teacherIds: [...new Set([...actor.teacherIds, txResult.teacherId])] }
+      : actor;
+
+  const refreshed = await listTeachers(effectiveActor);
   if (!refreshed.ok) return refreshed;
   const saved = refreshed.teachers.find((item) => item.id === txResult.teacherId);
   if (!saved) {
@@ -592,7 +744,12 @@ export async function upsertTeacher(
     };
   }
 
-  return { ok: true, created: txResult.created, teacher: saved };
+  return {
+    ok: true,
+    created: txResult.created,
+    linkedExisting: txResult.linkedExisting,
+    teacher: saved
+  };
 }
 
 export async function updateTeacherOperationalFields(

@@ -98,6 +98,19 @@ export function canReadTeacher(actor: ActorScope, teacherId: string): AuthzDecis
   return deny("forbidden-scope");
 }
 
+export function canCreateTeacher(actor: ActorScope): AuthzDecision {
+  return assertActiveActor(actor);
+}
+
+export function canCreateSubject(actor: ActorScope, careerId: string): AuthzDecision {
+  const active = assertActiveActor(actor);
+  if (!active.ok) return active;
+  if (isAdminRole(actor!.role) || actor!.careerIds.includes(careerId)) {
+    return ALLOW;
+  }
+  return deny("forbidden-scope");
+}
+
 export function canUpdateTeacher(
   actor: ActorScope,
   target: Readonly<{ teacherId: string; changesGeneralFields: boolean }>
