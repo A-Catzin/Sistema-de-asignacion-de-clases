@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, CalendarClock, Clock } from "lucide-react";
+import { Building2, CalendarClock, Clock, Download } from "lucide-react";
+import { CsvImportPanel } from "@/components/csv-import-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -262,6 +263,14 @@ export function ScheduleResourcesPanel({
               </div>
             </form>
           </section>
+          <div className="lg:col-span-2">
+            <CsvImportPanel
+              kind="classrooms"
+              title="Importar aulas desde CSV"
+              columnsHint="Columnas: Aula, Tipo (opcional) y Capacidad (opcional). Solo Administración puede cargar aulas."
+              onImported={() => refreshAll()}
+            />
+          </div>
         </div>
       ) : null}
 
@@ -403,10 +412,22 @@ export function ScheduleResourcesPanel({
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-xl border border-line bg-card p-6 shadow-subtle">
-          <h2 className="text-base font-semibold text-ink">Aulas ({classrooms.length})</h2>
-          <p className="text-xs text-muted-foreground">
-            Desactivar un aula conserva las referencias históricas de grupos y asignaciones.
-          </p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-ink">Aulas ({classrooms.length})</h2>
+              <p className="text-xs text-muted-foreground">
+                Desactivar un aula conserva las referencias históricas de grupos y asignaciones.
+              </p>
+            </div>
+            <a
+              href="/api/csv/export?kind=classrooms"
+              download
+              className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Descargar aulas CSV
+            </a>
+          </div>
           {classrooms.length === 0 ? (
             <p className="mt-4 rounded-md border border-line-subtle bg-panel px-4 py-3 text-sm text-muted">
               No hay aulas registradas.

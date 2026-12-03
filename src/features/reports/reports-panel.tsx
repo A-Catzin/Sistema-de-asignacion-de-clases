@@ -2,39 +2,46 @@
 
 import { useState, useTransition } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
-import type { ReportGroupOption } from "@/application/reports/report-service";
-import { Button } from "@/components/ui/button";
+import type { ReportGroupOption, ReportTeacherOption } from "@/application/reports/report-service";
 import type { ReportRow } from "@/domain/reports/csv";
 import { isAdminRole, type UserRole } from "@/lib/auth/session-policy";
 
 export function ReportsPanel({
   actorRole,
   initialRows,
-  initialGroups
+  initialGroups,
+  initialTeachers
 }: Readonly<{
   actorRole: UserRole;
   initialRows: readonly ReportRow[];
   initialGroups: readonly ReportGroupOption[];
+  initialTeachers: readonly ReportTeacherOption[];
 }>) {
   const [selectedGroupId, setSelectedGroupId] = useState<string>("");
+  const [selectedTeacherId, setSelectedTeacherId] = useState<string>("");
   const [rows, setRows] = useState<ReportRow[]>([...initialRows]);
   const [groups, setGroups] = useState<ReportGroupOption[]>([...initialGroups]);
+  const [teachers, setTeachers] = useState<ReportTeacherOption[]>([...initialTeachers]);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  function applyGroupFilter(nextGroupId: string) {
+  function applyFilters(nextGroupId: string, nextTeacherId: string) {
     setSelectedGroupId(nextGroupId);
+    setSelectedTeacherId(nextTeacherId);
     setErrorText(null);
     startTransition(async () => {
-      const url = nextGroupId
-        ? `/api/reportes?groupId=${encodeURIComponent(nextGroupId)}`
-        : "/api/reportes";
+      const qs = new URLSearchParams();
+      if (nextGroupId) qs.set("groupId", nextGroupId);
+      if (nextTeacherId) qs.set("teacherId", nextTeacherId);
+      const query = qs.toString();
+      const url = query ? `/api/reportes?${query}` : "/api/reportes";
       const res = await fetch(url, { cache: "no-store" });
       const body = (await res.json().catch(() => null)) as {
         ok?: boolean;
         error?: string;
         rows?: ReportRow[];
         groups?: ReportGroupOption[];
+        teachers?: ReportTeacherOption[];
       } | null;
       if (!res.ok || !body?.ok) {
         setErrorText(body?.error ?? "No se pudo consultar el reporte.");
@@ -42,12 +49,14 @@ export function ReportsPanel({
       }
       setRows(body.rows ?? []);
       if (body.groups) setGroups(body.groups);
+      if (body.teachers) setTeachers(body.teachers);
     });
   }
 
-  const csvHref = selectedGroupId
-    ? `/api/reportes/csv?groupId=${encodeURIComponent(selectedGroupId)}`
-    : "/api/reportes/csv";
+  const csvQuery = new URLSearchParams();
+  if (selectedGroupId) csvQuery.set("groupId", selectedGroupId);
+  if (selectedTeacherId) csvQuery.set("teacherId", selectedTeacherId);
+  const csvHref = csvQuery.toString() ? `/api/reportes/csv?${csvQuery.toString()}` : "/api/reportes/csv";
 
   return (
     <div className="space-y-6">
@@ -59,6 +68,37 @@ export function ReportsPanel({
           {errorText}
         </div>
       ) : null}
+
+      <section className="rounded-xl border border-line bg-card p-5 shadow-subtle">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-ink">Descargas rápidas de catálogos CSV</h2>
+            <p className="text-xs text-muted">
+              Baja en un clic los listados vigentes en tu alcance para abrirlos en Excel.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { kind: "teachers", label: "Docentes CSV" },
+                { kind: "subjects", label: "Materias CSV" },
+                { kind: "groups", label: "Grupos CSV" },
+                { kind: "classrooms", label: "Aulas CSV" }
+              ] as const
+            ).map((item) => (
+              <a
+                key={item.kind}
+                href={`/api/csv/export?kind=${item.kind}`}
+                download
+                className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                {item.label}
+              </a>
+            ))}
+          </div>
+        </div>
+      </section>
 
       <section className="rounded-xl border border-line bg-card p-6 shadow-subtle">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -83,10 +123,10 @@ export function ReportsPanel({
                 aria-label="Filtrar reporte por grupo"
                 value={selectedGroupId}
                 disabled={isPending}
-                onChange={(event) => applyGroupFilter(event.target.value)}
+                onChange={(event) => applyFilters(event.target.value, selectedTeacherId)}
                 className="focus-ring rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
               >
-                <option value="">Todos los autorizados ({groups.length})</option>
+                <option value="">Todos ({groups.length})</option>
                 {groups.map((group) => (
                   <option key={group.id} value={group.id}>
                     {group.careerCode ? `${group.careerCode} · ` : ""}
@@ -96,11 +136,31 @@ export function ReportsPanel({
               </select>
             </label>
 
-            <a href={csvHref} className="inline-flex">
-              <Button disabled={isPending} type="button">
-                <Download className="h-4 w-4" aria-hidden="true" />
-                Exportar CSV ({rows.length})
-              </Button>
+            <label className="flex items-center gap-2 text-xs font-semibold text-ink">
+              Docente:
+              <select
+                aria-label="Filtrar reporte por docente"
+                value={selectedTeacherId}
+                disabled={isPending}
+                onChange={(event) => applyFilters(selectedGroupId, event.target.value)}
+                className="focus-ring rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+              >
+                <option value="">Todos ({teachers.length})</option>
+                {teachers.map((teacher) => (
+                  <option key={teacher.id} value={teacher.id}>
+                    {teacher.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <a
+              href={csvHref}
+              download
+              className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-subtle hover:bg-primary/90"
+            >
+              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Exportar CSV ({rows.length})
             </a>
           </div>
         </div>

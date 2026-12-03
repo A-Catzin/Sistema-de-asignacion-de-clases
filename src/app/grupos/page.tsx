@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronDown, Plus, Settings2 } from "lucide-react";
+import { ChevronDown, Download, Plus, Settings2 } from "lucide-react";
+import { CsvImportPanel } from "@/components/csv-import-panel";
 import { readCycleAdvancement } from "@/application/cycles/cycle-advancement";
 import { CycleControls } from "@/features/cycles/cycle-controls";
 import { readCohort } from "@/application/cohorts/cohort-service";
@@ -220,11 +221,25 @@ export default async function GroupsPage({ searchParams }: { searchParams: Searc
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(17.5rem,0.82fr)_minmax(0,1.85fr)]">
         <aside className={surface}>
-          <div className="space-y-1">
-            <h2 className="text-lg font-semibold text-ink">Directorio de grupos</h2>
-            <p className="text-xs text-muted">
-              {found.length === 1 ? "1 grupo encontrado" : `${found.length} grupos encontrados`}
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold text-ink">Directorio de grupos</h2>
+              <p className="text-xs text-muted">
+                {found.length === 1 ? "1 grupo encontrado" : `${found.length} grupos encontrados`}
+              </p>
+            </div>
+            <a
+              href={`/api/csv/export?${new URLSearchParams({
+                kind: "groups",
+                ...(career ? { careerId: career.id } : {}),
+                ...(cycle ? { cycleId: cycle } : {})
+              }).toString()}`}
+              download
+              className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-panel px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              CSV
+            </a>
           </div>
 
           {career ? (
@@ -329,6 +344,12 @@ export default async function GroupsPage({ searchParams }: { searchParams: Searc
             </div>
           </details>
 
+          <CsvImportPanel
+            kind="groups"
+            title="Importar grupos desde CSV"
+            columnsHint="Columnas: Carrera, Grupo, Cuatrimestre, Modalidad, Turno, Aula (opcional), Ciclo (opcional) y Materias (claves separadas por |)."
+          />
+
           {selectedId && !selected && (
             <p role="status" className="rounded-lg border border-line bg-card px-4 py-3 text-sm text-muted">
               El grupo no está disponible en esta carrera.
@@ -397,6 +418,14 @@ export default async function GroupsPage({ searchParams }: { searchParams: Searc
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={`/api/csv/export?kind=group-schedule&groupId=${encodeURIComponent(group.id)}`}
+                    download
+                    className="focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-2 text-sm font-semibold text-ink hover:bg-brandSoft"
+                  >
+                    <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    Descargar horario CSV
+                  </a>
                   <Link
                     href={`/asignaciones?${new URLSearchParams({ career: career?.id ?? "", group: group.id }).toString()}#ficha`}
                     className="focus-ring inline-flex min-h-10 items-center rounded-md border border-line bg-panel px-3.5 py-2 text-sm font-semibold text-ink hover:bg-brandSoft"

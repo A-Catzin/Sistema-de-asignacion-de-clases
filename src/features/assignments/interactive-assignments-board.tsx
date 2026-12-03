@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Layers, Pencil, Plus, Trash2, Users, X } from "lucide-react";
+import { Download, Layers, Pencil, Plus, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isTeacherCompatibleWithRequirements } from "@/domain/academic/academic-offer";
@@ -1373,12 +1373,22 @@ export function InteractiveAssignmentsBoard({
                   : "Grupo cerrado (solo lectura). Para editar bloques vuelve el grupo a borrador en Planificación de grupos."}
               </p>
             </div>
-            <Link
-              href={`/grupos?career=${selectedGroup.careerId}&group=${selectedGroup.id}#ficha`}
-              className="focus-ring inline-flex min-h-10 items-center rounded-md border border-line bg-panel px-3.5 py-2 text-sm font-semibold text-ink hover:bg-brandSoft"
-            >
-              Ver en Planificación de grupos
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={`/api/csv/export?kind=group-schedule&groupId=${encodeURIComponent(selectedGroup.id)}`}
+                download
+                className="focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-md border border-line bg-panel px-3.5 py-2 text-sm font-semibold text-ink hover:bg-brandSoft"
+              >
+                <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Descargar horario CSV
+              </a>
+              <Link
+                href={`/grupos?career=${selectedGroup.careerId}&group=${selectedGroup.id}#ficha`}
+                className="focus-ring inline-flex min-h-10 items-center rounded-md border border-line bg-panel px-3.5 py-2 text-sm font-semibold text-ink hover:bg-brandSoft"
+              >
+                Ver en Planificación de grupos
+              </Link>
+            </div>
           </div>
 
           <div className="min-w-0 overflow-hidden rounded-lg border border-line bg-card shadow-subtle">
@@ -1635,11 +1645,21 @@ export function InteractiveAssignmentsBoard({
                 Horario general completo (semana y módulos de sábado). Haz clic en cualquier bloque para asignar o editar.
               </p>
             </div>
-            <span className="rounded-full border border-line-subtle bg-brandSoft px-3 py-1 text-xs font-semibold tabular-nums text-brand">
-              {formatHours(selectedTeacher.assignedHoursHundredths)} de{" "}
-              {formatHours(selectedTeacher.maxHoursHundredths)} h asignadas ·{" "}
-              {formatHours(selectedTeacher.availableHoursHundredths)} h disponibles
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-line-subtle bg-brandSoft px-3 py-1 text-xs font-semibold tabular-nums text-brand">
+                {formatHours(selectedTeacher.assignedHoursHundredths)} de{" "}
+                {formatHours(selectedTeacher.maxHoursHundredths)} h asignadas ·{" "}
+                {formatHours(selectedTeacher.availableHoursHundredths)} h disponibles
+              </span>
+              <a
+                href={`/api/csv/export?kind=teacher-schedule&teacherId=${encodeURIComponent(selectedTeacher.id)}`}
+                download
+                className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                Descargar horario CSV
+              </a>
+            </div>
           </div>
 
           <div className="min-w-0 overflow-hidden rounded-lg border border-line bg-card shadow-subtle">

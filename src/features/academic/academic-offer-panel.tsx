@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, GraduationCap, Tag } from "lucide-react";
+import { BookOpen, Download, GraduationCap, Tag } from "lucide-react";
+import { CsvImportPanel } from "@/components/csv-import-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -199,14 +200,17 @@ export function AcademicOfferPanel({
               </Button>
             </form>
           </section>
+        </div>
+      ) : null}
 
-          <section className="rounded-xl border border-line bg-card p-6 shadow-subtle lg:col-span-2">
-            <div className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-brand" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-ink">
-                Nueva materia y perfiles requeridos
-              </h2>
-            </div>
+      <div className="space-y-4">
+        <section className="rounded-xl border border-line bg-card p-6 shadow-subtle">
+          <div className="flex items-center gap-2">
+            <BookOpen className="h-4 w-4 text-brand" aria-hidden="true" />
+            <h2 className="text-base font-semibold text-ink">
+              Nueva materia y perfiles requeridos
+            </h2>
+          </div>
             <form
               className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5"
               onSubmit={(event) => {
@@ -336,8 +340,14 @@ export function AcademicOfferPanel({
               </div>
             </form>
           </section>
-        </div>
-      ) : null}
+
+        <CsvImportPanel
+          kind="subjects"
+          title="Importar materias desde CSV"
+          columnsHint="Columnas: Carrera (código), Clave, Materia, Cuatrimestre (1–12), HorasSemanales y PerfilesRequeridos (separados por |)."
+          onImported={() => refreshAll()}
+        />
+      </div>
 
       <section className="rounded-xl border border-line bg-card p-6 shadow-subtle">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -351,21 +361,35 @@ export function AcademicOfferPanel({
                 : "Vista filtrada exclusivamente a las carreras de tu ámbito."}
             </p>
           </div>
-          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs font-semibold text-ink">
-            Filtrar carrera:
-            <select
-              value={selectedCareerId}
-              onChange={(event) => setSelectedCareerId(event.target.value)}
-              className="focus-ring rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs font-semibold text-ink">
+              Filtrar carrera:
+              <select
+                value={selectedCareerId}
+                onChange={(event) => setSelectedCareerId(event.target.value)}
+                className="focus-ring rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+              >
+                <option value="all">Todas las autorizadas ({careers.length})</option>
+                {careers.map((career) => (
+                  <option key={career.id} value={career.id}>
+                    {career.code} · {career.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <a
+              href={
+                selectedCareerId && selectedCareerId !== "all"
+                  ? `/api/csv/export?kind=subjects&careerId=${encodeURIComponent(selectedCareerId)}`
+                  : "/api/csv/export?kind=subjects"
+              }
+              download
+              className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft"
             >
-              <option value="all">Todas las autorizadas ({careers.length})</option>
-              {careers.map((career) => (
-                <option key={career.id} value={career.id}>
-                  {career.code} · {career.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Descargar materias CSV
+            </a>
+          </div>
         </div>
 
         {visibleSubjects.length === 0 ? (

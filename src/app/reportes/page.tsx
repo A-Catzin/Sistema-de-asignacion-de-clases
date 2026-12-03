@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FileSpreadsheet } from "lucide-react";
 import { getReportData } from "@/application/reports/report-service";
 import { ReportsPanel } from "@/features/reports/reports-panel";
 import { requireModuleAccess } from "@/lib/auth/server-scope";
@@ -22,18 +21,18 @@ export default async function ReportsPage() {
   const report = await getReportData(scope.actor);
   const initialRows = report.ok ? report.rows : [];
   const initialGroups = report.ok ? report.groups : [];
+  const initialTeachers = report.ok ? report.teachers : [];
 
   return (
     <main id="main-content" tabIndex={-1} className="app-workspace">
       <header className="workspace-heading">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 rounded-md border border-line-subtle bg-brandSoft px-2.5 py-0.5 text-xs font-semibold text-brand">
-            <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
-            Reportes y CSV
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink">
+          <h1 className="text-3xl font-bold tracking-tight text-ink">
             Reportes de asignaciones activas
           </h1>
+          <p className="text-sm text-muted">
+            Filtra asignaciones por grupo o docente y descarga catálogos y horarios en CSV.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
@@ -54,6 +53,7 @@ export default async function ReportsPage() {
       <ReportsPanel
         actorRole={scope.actor.role}
         initialGroups={initialGroups}
+        initialTeachers={initialTeachers}
         initialRows={initialRows}
       />
     </main>

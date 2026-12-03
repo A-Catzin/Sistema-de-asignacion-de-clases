@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Download } from "lucide-react";
 import { listCareers } from "@/application/academic/offer-service";
 import { planningDirectory } from "@/application/groups/planning-directory";
 import { readDefinedSchedules } from "@/application/schedules/defined-schedules";
@@ -121,20 +122,38 @@ export default async function SchedulesPage({
         )}
 
         {result?.ok && (
-          <ScheduleCuadro
-            rows={result.rows}
-            group={"group" in result ? result.group : null}
-            meta={result.meta}
-            activeDay={activeDay}
-            contextTitle={selectedResource ? `${career?.name ?? ""} · ${selectedResource.name}`.replace(/^ · /, "") : career?.name}
-            contextSubtitle={
-              kind.id === "teacher"
-                ? `Horario de trabajo · Docente: ${selectedResource?.name ?? ""}`
-                : kind.id === "classroom"
-                  ? `Horario de trabajo · Aula: ${selectedResource?.name ?? ""}`
-                  : undefined
-            }
-          />
+          <div className="space-y-3">
+            {(kind.id === "group" || kind.id === "teacher") && resourceId ? (
+              <div className="flex justify-end">
+                <a
+                  href={
+                    kind.id === "group"
+                      ? `/api/csv/export?kind=group-schedule&groupId=${encodeURIComponent(resourceId)}`
+                      : `/api/csv/export?kind=teacher-schedule&teacherId=${encodeURIComponent(resourceId)}`
+                  }
+                  download
+                  className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft"
+                >
+                  <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  Descargar horario CSV
+                </a>
+              </div>
+            ) : null}
+            <ScheduleCuadro
+              rows={result.rows}
+              group={"group" in result ? result.group : null}
+              meta={result.meta}
+              activeDay={activeDay}
+              contextTitle={selectedResource ? `${career?.name ?? ""} · ${selectedResource.name}`.replace(/^ · /, "") : career?.name}
+              contextSubtitle={
+                kind.id === "teacher"
+                  ? `Horario de trabajo · Docente: ${selectedResource?.name ?? ""}`
+                  : kind.id === "classroom"
+                    ? `Horario de trabajo · Aula: ${selectedResource?.name ?? ""}`
+                    : undefined
+              }
+            />
+          </div>
         )}
         {result?.ok === false && (
           <p role="alert" className="text-sm text-destructive">
@@ -222,14 +241,24 @@ export default async function SchedulesPage({
                   </p>
                 </div>
 
-                <form action="/horarios" aria-label="Filtrar horario por día" className="flex flex-wrap items-end gap-3">
-                  <input type="hidden" name="group" value={group} />
-                  {cursor && <input type="hidden" name="cursor" value={cursor} />}
-                  {dayField}
-                  <Button variant="secondary" type="submit">
-                    Filtrar por día
-                  </Button>
-                </form>
+                <div className="flex flex-wrap items-end gap-3">
+                  <form action="/horarios" aria-label="Filtrar horario por día" className="flex flex-wrap items-end gap-3">
+                    <input type="hidden" name="group" value={group} />
+                    {cursor && <input type="hidden" name="cursor" value={cursor} />}
+                    {dayField}
+                    <Button variant="secondary" type="submit">
+                      Filtrar por día
+                    </Button>
+                  </form>
+                  <a
+                    href={`/api/csv/export?kind=group-schedule&groupId=${encodeURIComponent(selected.group.id)}`}
+                    download
+                    className="focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-2 text-sm font-semibold text-ink hover:bg-brandSoft"
+                  >
+                    <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    Descargar CSV
+                  </a>
+                </div>
               </div>
 
               <ScheduleCuadro

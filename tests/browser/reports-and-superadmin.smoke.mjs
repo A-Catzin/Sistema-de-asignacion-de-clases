@@ -114,4 +114,31 @@ test("T21-T24 & RF-04b desktop/mobile: real login, reports/CSV, incomplete data,
     await coordPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     "unexpected horizontal overflow on /reportes mobile"
   );
+
+  // 6. Coordinator uploads a teachers CSV on /docentes, cannot create/import classrooms on /aulas, and exports teacher schedule CSV.
+  await coordPage.goto(`${base}/docentes`);
+  await coordPage.getByText("Importar docentes desde CSV").click();
+  await coordPage
+    .getByLabel("Seleccionar archivo CSV para Importar docentes desde CSV")
+    .setInputFiles({
+      name: "docentes.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("Nombre,Correo,Especialidades\nMtro. CSV E2E,csv.e2e@demo.local,ING_SIS\n")
+    });
+  await coordPage.getByRole("button", { name: "Importar CSV" }).click();
+  await coordPage.getByText("1 creado", { exact: false }).waitFor();
+  await coordPage.getByText("Mtro. CSV E2E", { exact: false }).waitFor();
+
+  await coordPage.goto(`${base}/aulas`);
+  await coordPage.getByRole("link", { name: "Descargar aulas CSV" }).waitFor();
+  assert.equal(await coordPage.getByText("Importar aulas desde CSV").count(), 0);
+  assert.equal(await coordPage.getByRole("heading", { name: "Nueva aula" }).count(), 0);
+
+  const teacherCsvRes = await mobile.request.get(
+    `${base}/api/csv/export?kind=teacher-schedule&teacherId=seed-teacher-5`
+  );
+  assert.equal(teacherCsvRes.status(), 200);
+  assert.match(teacherCsvRes.headers()["content-type"] ?? "", /text\/csv/i);
+  const teacherCsvBody = await teacherCsvRes.text();
+  assert.ok(teacherCsvBody.includes("Otra coordinación"));
 });

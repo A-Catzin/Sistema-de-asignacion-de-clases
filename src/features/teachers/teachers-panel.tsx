@@ -2,8 +2,9 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, UserPlus } from "lucide-react";
+import { ChevronDown, Download, UserPlus } from "lucide-react";
 import type { CoordinatorOption } from "@/application/teachers/teacher-service";
+import { CsvImportPanel } from "@/components/csv-import-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { hundredthsToHours, type TeacherProfile } from "@/domain/academic/academic-offer";
@@ -200,6 +201,20 @@ function TeacherDirectoryRow({
                 </div>
               )}
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3">
+            <span className="text-xs text-muted">
+              Descarga todas las clases activas de este docente en formato CSV.
+            </span>
+            <a
+              href={`/api/csv/export?kind=teacher-schedule&teacherId=${encodeURIComponent(teacher.id)}`}
+              download
+              className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:bg-brandSoft"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Descargar horario CSV
+            </a>
           </div>
 
           <div className="space-y-4 border-t border-line-subtle pt-4">
@@ -442,7 +457,7 @@ export function TeachersPanel({
         </div>
       ) : null}
 
-      {isAdmin ? (
+      <div className="grid gap-4 lg:grid-cols-2">
         <details
           open={teachers.length === 0 || undefined}
           className="group rounded-xl border border-line bg-card p-5 shadow-subtle"
@@ -462,11 +477,13 @@ export function TeachersPanel({
           </summary>
 
           <p className="mt-2 text-sm text-muted">
-            Registra el nombre, tope semanal de horas, coordinador responsable y especialidades autorizadas.
+            {isAdmin
+              ? "Registra el nombre, tope semanal de horas, coordinador responsable y especialidades autorizadas."
+              : "Da de alta un docente con tope inicial de 20 h semanales (ajustable por Administración). Si ya existe en otra carrera, se vinculará automáticamente a tu coordinación."}
           </p>
 
           <form
-            className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            className="mt-4 grid gap-4 sm:grid-cols-2"
             onSubmit={(event) => {
               event.preventDefault();
               const formElement = event.currentTarget;
@@ -474,8 +491,9 @@ export function TeachersPanel({
               setFeedback(null);
 
               startTransition(async () => {
-                const responsibleCoordinatorId =
-                  String(form.get("responsibleCoordinatorId") ?? "").trim() || null;
+                const responsibleCoordinatorId = isAdmin
+                  ? String(form.get("responsibleCoordinatorId") ?? "").trim() || null
+                  : null;
                 const res = await fetch("/api/teachers", {
                   method: "POST",
                   headers: {
@@ -485,14 +503,21 @@ export function TeachersPanel({
                   body: JSON.stringify({
                     name: String(form.get("name") ?? ""),
                     email: String(form.get("email") ?? ""),
-                    maxHours: Number(form.get("maxHours") ?? 20),
-                    responsibleCoordinatorId,
-                    coordinatorIds: newCoordinatorIds,
+                    maxHours: isAdmin ? Number(form.get("maxHours") ?? 20) : 20,
+                    ...(isAdmin
+                      ? {
+                          responsibleCoordinatorId,
+                          coordinatorIds: newCoordinatorIds
+                        }
+                      : {}),
                     availableProfileCodes: newProfileCodes,
                     active: true
                   })
                 });
-                const payload = (await res.json().catch(() => null)) as { error?: string } | null;
+                const payload = (await res.json().catch(() => null)) as {
+                  error?: string;
+                  linkedExisting?: boolean;
+                } | null;
                 if (!res.ok) {
                   setFeedback({
                     kind: "error",
@@ -503,7 +528,11 @@ export function TeachersPanel({
                 formElement.reset();
                 setNewProfileCodes([]);
                 setNewCoordinatorIds([]);
-                await refreshTeachers("Docente registrado correctamente.");
+                await refreshTeachers(
+                  payload?.linkedExisting
+                    ? "Docente existente vinculado a tu coordinación."
+                    : "Docente registrado correctamente."
+                );
               });
             }}
           >
@@ -515,36 +544,40 @@ export function TeachersPanel({
               Correo institucional (opcional)
               <Input name="email" placeholder="ana@institucion.edu" type="email" />
             </label>
-            <label className="grid gap-1 text-sm font-semibold text-ink">
-              Tope semanal de horas
-              <Input
-                defaultValue={20}
-                max={99}
-                min={0}
-                name="maxHours"
-                required
-                step="0.5"
-                type="number"
-              />
-            </label>
-            <label className="grid gap-1 text-sm font-semibold text-ink">
-              Coordinador responsable
-              <select
-                name="responsibleCoordinatorId"
-                defaultValue=""
-                className="focus-ring flex min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-normal text-foreground"
-              >
-                <option value="">Sin responsable</option>
-                {coordinators.map((coord) => (
-                  <option key={coord.id} value={coord.id}>
-                    {coord.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {isAdmin ? (
+              <>
+                <label className="grid gap-1 text-sm font-semibold text-ink">
+                  Tope semanal de horas
+                  <Input
+                    defaultValue={20}
+                    max={99}
+                    min={0}
+                    name="maxHours"
+                    required
+                    step="0.5"
+                    type="number"
+                  />
+                </label>
+                <label className="grid gap-1 text-sm font-semibold text-ink">
+                  Coordinador responsable
+                  <select
+                    name="responsibleCoordinatorId"
+                    defaultValue=""
+                    className="focus-ring flex min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-normal text-foreground"
+                  >
+                    <option value="">Sin responsable</option>
+                    {coordinators.map((coord) => (
+                      <option key={coord.id} value={coord.id}>
+                        {coord.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            ) : null}
 
-            {coordinators.length > 0 ? (
-              <fieldset className="sm:col-span-2 lg:col-span-4">
+            {isAdmin && coordinators.length > 0 ? (
+              <fieldset className="sm:col-span-2">
                 <legend className="text-sm font-semibold text-ink">
                   Coordinaciones que comparten al docente
                 </legend>
@@ -579,7 +612,7 @@ export function TeachersPanel({
               </fieldset>
             ) : null}
 
-            <fieldset className="sm:col-span-2 lg:col-span-4">
+            <fieldset className="sm:col-span-2">
               <legend className="text-sm font-semibold text-ink">
                 Especialidades que puede impartir
               </legend>
@@ -619,14 +652,21 @@ export function TeachersPanel({
               </div>
             </fieldset>
 
-            <div className="sm:col-span-2 lg:col-span-4">
+            <div className="sm:col-span-2">
               <Button disabled={isPending} type="submit" variant="primary">
                 Guardar docente
               </Button>
             </div>
           </form>
         </details>
-      ) : null}
+
+        <CsvImportPanel
+          kind="teachers"
+          title="Importar docentes desde CSV"
+          columnsHint="Columnas: Nombre, Correo, HorasMaximas (solo Administración), Especialidades (separadas por |) y Notas."
+          onImported={() => refreshTeachers()}
+        />
+      </div>
 
       <section className="rounded-xl border border-line bg-card shadow-subtle">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line p-4 sm:p-5">
@@ -650,6 +690,14 @@ export function TeachersPanel({
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
             />
+            <a
+              href="/api/csv/export?kind=teachers"
+              download
+              className="focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-2 text-xs font-semibold text-ink hover:bg-brandSoft"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Descargar CSV
+            </a>
           </div>
 
           <div
