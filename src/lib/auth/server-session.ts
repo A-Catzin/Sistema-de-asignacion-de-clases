@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
+import { allowsLocalPasswordAuth, isVerifiedGoogleIdentity } from "./google-identity";
 import { z } from "zod";
 import { getAdminAuth, getAdminFirestore } from "@/infrastructure/firebase/admin";
 import {
@@ -76,6 +77,11 @@ export async function createSessionFromIdToken(
     return { ok: false, reason: "stale-id-token" };
   }
 
+  if (!isVerifiedGoogleIdentity(decoded) &&
+      !(allowsLocalPasswordAuth() && decoded.firebase.sign_in_provider === "password")) {
+    return { ok: false, reason: "invalid-session" };
+  }
+
   const profile = await loadUserProfile(decoded.uid);
   const evaluation = evaluateProfileForSession(profile, decoded.iat);
   if (!evaluation.ok) {
@@ -109,6 +115,11 @@ export async function verifyServerSessionCookie(
     decoded = await adminAuth.verifySessionCookie(cookieValue, true);
   } catch (error) {
     return { ok: false, reason: mapFirebaseAuthError(error, "session-cookie") };
+  }
+
+  if (!isVerifiedGoogleIdentity(decoded) &&
+      !(allowsLocalPasswordAuth() && decoded.firebase.sign_in_provider === "password")) {
+    return { ok: false, reason: "invalid-session" };
   }
 
   const profile = await loadUserProfile(decoded.uid);

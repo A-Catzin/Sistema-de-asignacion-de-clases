@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createManagedUser, listManagedUsers } from "@/application/users/provisioning";
 import { canAccessModule } from "@/domain/auth/authorization-policy";
+import { allowsLocalPasswordAuth } from "@/lib/auth/google-identity";
 import { requireActiveAdmin } from "@/lib/auth/server-scope";
 import { checkRequestCsrf, noStoreHeaders } from "@/lib/auth/session-cookie";
 
@@ -55,6 +56,11 @@ export async function POST(request: NextRequest) {
       { ok: false, reason: moduleCheck.reason, error: "Este módulo está deshabilitado para tu cuenta." },
       { status: 403, headers: noStoreHeaders }
     );
+  }
+
+  if (!allowsLocalPasswordAuth()) {
+    return NextResponse.json({ ok: false, error: "Las cuentas se habilitan desde Solicitudes de acceso." },
+      { status: 403, headers: noStoreHeaders });
   }
 
   let body: unknown;

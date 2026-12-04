@@ -8,6 +8,9 @@ import {
   canManageUsersAndAdminCatalogs
 } from "@/domain/auth/authorization-policy";
 import { ModuleAccessPanel } from "@/features/users/module-access-panel";
+import { listPendingAccessRequests } from "@/application/users/google-access";
+import { AccessRequestPanel } from "@/features/users/access-request-panel";
+import { allowsLocalPasswordAuth } from "@/lib/auth/google-identity";
 import { UserManagementPanel } from "@/features/users/user-management-panel";
 import { getCurrentActorScope } from "@/lib/auth/server-scope";
 
@@ -50,9 +53,10 @@ export default async function AdminUsersPage() {
     );
   }
 
-  const [listResult, moduleOverview] = await Promise.all([
+  const [listResult, moduleOverview, requests] = await Promise.all([
     listManagedUsers(scope.actor),
-    scope.actor.role === "superadmin" ? getModuleAccessOverview(scope.actor) : Promise.resolve(null)
+    scope.actor.role === "superadmin" ? getModuleAccessOverview(scope.actor) : Promise.resolve(null),
+    listPendingAccessRequests(scope.actor)
   ]);
   const initialUsers = listResult.ok ? listResult.users : [];
 
@@ -83,7 +87,10 @@ export default async function AdminUsersPage() {
         />
       ) : null}
 
+      <AccessRequestPanel requests={requests} superadmin={scope.actor.role === "superadmin"} />
       <UserManagementPanel
+        key={JSON.stringify(initialUsers.map((user) => user.uid).sort())}
+        allowPasswordProvisioning={allowsLocalPasswordAuth()}
         currentActorRole={scope.actor.role}
         currentAdminUid={scope.actor.uid}
         initialUsers={initialUsers}
