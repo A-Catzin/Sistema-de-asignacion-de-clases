@@ -10,7 +10,7 @@ import { listTeachers } from "@/application/teachers/teacher-service";
 import { Button } from "@/components/ui/button";
 import { WEEKDAYS } from "@/domain/schedules/schedule-catalog";
 import { Select } from "@/features/planning/fields";
-import { ScheduleCuadro } from "@/features/schedules/schedule-cuadro";
+import { ScheduleWithExports } from "@/features/schedules/schedule-with-exports";
 import { ScheduleTheme } from "@/features/schedules/schedule-theme";
 import { requireModuleAccess } from "@/lib/auth/server-scope";
 
@@ -139,7 +139,7 @@ export default async function SchedulesPage({
                 </a>
               </div>
             ) : null}
-            <ScheduleCuadro
+            <ScheduleWithExports
               rows={result.rows}
               group={"group" in result ? result.group : null}
               meta={result.meta}
@@ -261,7 +261,7 @@ export default async function SchedulesPage({
                 </div>
               </div>
 
-              <ScheduleCuadro
+              <ScheduleWithExports
                 rows={selected.rows}
                 group={selected.group}
                 meta={selected.meta}

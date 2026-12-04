@@ -300,6 +300,21 @@ function CuadroClassCard({
   );
 }
 
+export function getVisibleCuadroDays(
+  rows: readonly ScheduleCuadroRow[],
+  meta?: ScheduleCuadroMeta | null,
+  group?: { id: string } | null,
+  activeDay?: number,
+) {
+  // Escolarizado strictly renders Monday–Friday (no Saturday column).
+  // Only non-group work schedules (teacher/classroom) may display Saturday if a Saturday row exists.
+  const includeSaturdayInWorkView =
+    !group && meta?.modality == null && rows.some((row) => row.dayOfWeek === 6);
+  return activeDay
+    ? WEEKDAYS.filter((day) => day.value === activeDay && (day.value <= 5 || includeSaturdayInWorkView))
+    : WEEKDAYS.filter((day) => day.value <= (includeSaturdayInWorkView ? 6 : 5));
+}
+
 export function ScheduleCuadro({
   rows,
   meta,
@@ -335,13 +350,7 @@ export function ScheduleCuadro({
     template === "modular_vespertino" ||
     template === "modular_virtual";
 
-  // Escolarizado strictly renders Monday–Friday (no Saturday column).
-  // Only non-group work schedules (teacher/classroom) may display Saturday if a Saturday row exists.
-  const includeSaturdayInWorkView =
-    !group && meta?.modality == null && rows.some((row) => row.dayOfWeek === 6);
-  const visibleDays = activeDay
-    ? WEEKDAYS.filter((day) => day.value === activeDay && (day.value <= 5 || includeSaturdayInWorkView))
-    : WEEKDAYS.filter((day) => day.value <= (includeSaturdayInWorkView ? 6 : 5));
+  const visibleDays = getVisibleCuadroDays(rows, meta, group, activeDay);
 
   const escolarizadoTimeline = isEscolarizado
     ? buildEscolarizadoTimeline(template, rows)
