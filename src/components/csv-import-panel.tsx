@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Download, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,8 @@ export function CsvImportPanel({
 }>) {
   const router = useRouter();
   const inputId = useId();
+  const panelId = `importar-${kind}`;
+  const panelRef = useRef<HTMLDetailsElement>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [refreshing, startTransition] = useTransition();
   const [submitting, setSubmitting] = useState(false);
@@ -102,12 +104,26 @@ export function CsvImportPanel({
     }
   }
 
+  useEffect(() => {
+    function openLinkedPanel() {
+      const panel = panelRef.current;
+      if (!panel || window.location.hash !== `#${panelId}`) return;
+      panel.open = true;
+      panel.scrollIntoView({ block: "start" });
+    }
+    openLinkedPanel();
+    window.addEventListener("hashchange", openLinkedPanel);
+    return () => window.removeEventListener("hashchange", openLinkedPanel);
+  }, [panelId]);
+
   return (
     <details
+      id={panelId}
+      ref={panelRef}
       className={
         compact
-          ? "group rounded-lg border border-line bg-card p-3.5 shadow-subtle"
-          : "group rounded-xl border border-line bg-card p-4 shadow-subtle sm:p-5"
+          ? "group scroll-mt-4 rounded-lg border border-line bg-card p-3.5 shadow-subtle"
+          : "group scroll-mt-4 rounded-xl border border-line bg-card p-4 shadow-subtle sm:p-5"
       }
     >
       <summary className="focus-ring flex cursor-pointer list-none items-center justify-between gap-2 rounded-md text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">
