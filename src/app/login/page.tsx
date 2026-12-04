@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LoginFeatureCarousel } from "@/features/auth/login-feature-carousel";
+import { GoogleLogin } from "@/features/auth/google-login";
+import { allowsLocalPasswordAuth } from "@/lib/auth/google-identity";
 import { LoginForm } from "@/features/auth/login-form";
 import { getCurrentServerSession } from "@/lib/auth/server-session";
 import type { SessionNotice } from "@/lib/auth/session-policy";
@@ -60,7 +62,10 @@ export default async function LoginPage({
           </div>
         ) : null}
 
-        <LoginForm />
+        <GoogleLogin bootstrapEnabled={(process.env.BOOTSTRAP_ADMIN_TOKEN?.trim().length ?? 0) >= 16} />
+        {allowsLocalPasswordAuth() && process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === "true" ? (
+          <div className="mt-5 border-t border-line-subtle pt-4"><LoginForm /></div>
+        ) : null}
 
         <div className="mt-5 border-t border-line-subtle pt-4 text-xs text-muted-foreground">
           <Link href="/" className="focus-ring rounded font-medium text-brand hover:underline">

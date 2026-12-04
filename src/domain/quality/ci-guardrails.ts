@@ -29,6 +29,13 @@ export const INTEGRATION_SUITE_STEPS: readonly QualitySuiteStep[] = [
     resetBefore: true
   },
   {
+    id: "google-access",
+    label: "Google sign-in, passwordless bootstrap and reviewed access requests",
+    command: "node",
+    args: ["tests/integration/google-access.integration.ts"],
+    resetBefore: true
+  },
+  {
     id: "bootstrap-accounts",
     label: "T23 Controlled initial admin bootstrap & concurrency lock",
     command: "node",

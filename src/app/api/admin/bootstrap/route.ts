@@ -1,4 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { bootstrapGoogleAdmin } from "@/application/users/google-access";
+import { allowsLocalPasswordAuth } from "@/lib/auth/google-identity";
 import { bootstrapInitialAdmin } from "@/application/users/provisioning";
 import { verifyBootstrapToken } from "@/domain/initialization/bootstrap-policy";
 import { checkRequestCsrf, noStoreHeaders } from "@/lib/auth/session-cookie";
@@ -40,6 +43,16 @@ export async function POST(request: NextRequest) {
       { ok: false, error: "Solicitud inválida." },
       { status: 400, headers: noStoreHeaders }
     );
+  }
+
+  const google = z.object({ idToken: z.string().min(1).max(16000) }).safeParse(body);
+  if (google.success) {
+    const result = await bootstrapGoogleAdmin(google.data.idToken);
+    return NextResponse.json(result.body, { status: result.httpStatus, headers: noStoreHeaders });
+  }
+  if (!allowsLocalPasswordAuth()) {
+    return NextResponse.json({ ok: false, error: "Se requiere una cuenta de Google verificada." },
+      { status: 400, headers: noStoreHeaders });
   }
 
   const correlationId = request.headers.get("x-correlation-id") ?? undefined;
