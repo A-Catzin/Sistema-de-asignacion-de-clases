@@ -9,6 +9,7 @@ import {
   shouldUseSecureCookie,
   toLoginNotice,
   validateCsrfHeaders,
+  parseTrustedOrigins,
   type UserProfileRecord
 } from "../../src/lib/auth/session-policy";
 
@@ -68,6 +69,37 @@ describe("T07/T08 auth session & CSRF policy", () => {
         requestedWith: "XMLHttpRequest"
       })
     ).toEqual({ ok: false, reason: "origin-mismatch" });
+  });
+
+  it("accepts a configured public origin when a proxy rewrites the host", () => {
+    const proxied = {
+      host: "app-123.us-east4.run.app",
+      secFetchSite: "same-origin",
+      requestedWith: "XMLHttpRequest",
+      trustedOrigins: ["https://app--project.us-east4.hosted.app"]
+    };
+
+    expect(
+      validateCsrfHeaders({ ...proxied, origin: "https://app--project.us-east4.hosted.app" })
+    ).toEqual({ ok: true });
+    expect(
+      validateCsrfHeaders({ ...proxied, origin: "https://evil.example" })
+    ).toEqual({ ok: false, reason: "origin-mismatch" });
+    expect(
+      validateCsrfHeaders({ ...proxied, origin: "http://app--project.us-east4.hosted.app" })
+    ).toEqual({ ok: false, reason: "origin-mismatch" });
+    expect(
+      validateCsrfHeaders({ ...proxied, origin: "https://app--project.us-east4.hosted.app", requestedWith: null })
+    ).toEqual({ ok: false, reason: "missing-csrf-header" });
+  });
+
+  it("parses trusted origins from APP_ORIGIN, ignoring empty and invalid entries", () => {
+    expect(parseTrustedOrigins(undefined)).toEqual([]);
+    expect(parseTrustedOrigins("  ")).toEqual([]);
+    expect(
+      parseTrustedOrigins(" https://a.example/ , https://b.example:8443/login,not a url,* ")
+    ).toEqual(["https://a.example", "https://b.example:8443"]);
+    expect(parseTrustedOrigins("https://*.example,https://c.example")).toEqual(["https://c.example"]);
   });
 
   it("computes secure cookie flag correctly across loopback HTTP and HTTPS/production", () => {

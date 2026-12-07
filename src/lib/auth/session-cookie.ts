@@ -2,6 +2,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import {
   SESSION_COOKIE_NAME,
   SESSION_DURATION_SECONDS,
+  parseTrustedOrigins,
   shouldUseSecureCookie,
   validateCsrfHeaders
 } from "@/lib/auth/session-policy";
@@ -15,7 +16,8 @@ export function checkRequestCsrf(request: NextRequest) {
     origin: request.headers.get("origin"),
     host: request.headers.get("host"),
     secFetchSite: request.headers.get("sec-fetch-site"),
-    requestedWith: request.headers.get("x-requested-with")
+    requestedWith: request.headers.get("x-requested-with"),
+    trustedOrigins: parseTrustedOrigins(process.env.APP_ORIGIN)
   });
 }
 
