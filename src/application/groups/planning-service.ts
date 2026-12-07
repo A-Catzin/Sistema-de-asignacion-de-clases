@@ -84,9 +84,13 @@ async function createCycle(actor: NonNullable<ActorScope>, input: z.infer<typeof
   return db.runTransaction(async (tx) => {
     if ((await tx.get(codeRef)).exists) return failure(409, "cycle-code-taken", "La clave del ciclo ya existe.");
     if (cycle.active) {
-      const lock = await tx.get(activeRef);
-      const activeCycles = await tx.get(db.collection("academicCycles").where("status", "==", "active").limit(1));
-      if (lock.exists || !activeCycles.empty) return failure(409, "active-cycle-exists", "Ya existe un ciclo activo.");
+      const cycles = db.collection("academicCycles");
+      const [lock, activeCycles, activeFlags] = await Promise.all([
+        tx.get(activeRef),
+        tx.get(cycles.where("status", "==", "active").limit(1)),
+        tx.get(cycles.where("active", "==", true).limit(1))
+      ]);
+      if (lock.exists || !activeCycles.empty || !activeFlags.empty) return failure(409, "active-cycle-exists", "Ya existe un ciclo activo.");
       tx.create(activeRef, { cycleId: ref.id });
     }
     tx.create(codeRef, { cycleId: ref.id });
@@ -186,6 +190,10 @@ async function updateGroup(actor: NonNullable<ActorScope>, input: z.infer<typeof
       const cycle = (await tx.get(db.collection("academicCycles").doc(updated.cycleId))).data();
       if (cycle?.status !== "active" || cycle.active !== true) {
         return failure(409, "cycle-not-active", "El grupo requiere un ciclo activo.");
+      }
+      const assignments = await tx.get(db.collection("assignments").where("groupId", "==", ref.id).limit(1));
+      if (!assignments.empty) {
+        return failure(409, "group-has-assignment-history", "El grupo tiene historial de asignaciones. Crea un grupo nuevo para el ciclo activo.");
       }
     }
     if (updated.classroomId && updated.classroomId !== group.classroomId) {

@@ -110,8 +110,18 @@ test("T15 persists an authorized plan and gates the audited final transition on 
   assert.equal((await edit({ status: "final" }, admin.cookie)).status, 400);
   assert.deepEqual((await storedGroup.get()).data(), previous);
   assert.equal((await auditQuery.get()).size, beforeEdits);
-  // Simulate the previous cycle having ended; the group may be moved to the current active cycle.
+  // A group can move to the active cycle only if it does not have assignment history.
   await storedGroup.update({ cycleId: draftCycle.cycle.id });
+  const assignmentHistory = db.collection("assignments").doc();
+  const historicalRow = { groupId: group.id, cycleId: draftCycle.cycle.id, status: "cancelled" };
+  await assignmentHistory.set(historicalRow);
+  const rejectedMove = await edit({ cycleId: cycle.id }, admin.cookie);
+  assert.equal(rejectedMove.status, 409);
+  assert.equal((await rejectedMove.json()).reason, "group-has-assignment-history");
+  assert.equal((await storedGroup.get()).get("cycleId"), draftCycle.cycle.id);
+  assert.deepEqual((await assignmentHistory.get()).data(), historicalRow);
+  assert.equal((await auditQuery.get()).size, beforeEdits);
+  await assignmentHistory.delete();
   assert.equal((await edit({ name: "Renamed fixture", cycleId: cycle.id }, admin.cookie)).status, 200);
   assert.equal((await storedGroup.get()).data()?.cycleId, cycle.id);
   const editEvents = (await auditQuery.get()).docs.map(doc => doc.data()).filter(row => row.eventType === "group.update");
@@ -369,16 +379,26 @@ test("T16 assigns, edits and cancels with server validation and atomic audit", a
   const secondGroup = randomUUID(), otherRoom = randomUUID(), overlap = randomUUID();
   const group = db.collection("groups").doc(secondGroup);
   await Promise.all([
-    group.set({ ...((await db.collection("groups").doc(id).get()).data()), id: secondGroup, cycleId: other }),
+    group.set({ ...((await db.collection("groups").doc(id).get()).data()), id: secondGroup }),
     db.collection("academicCycles").doc(other).set({ id:other, name:"Segundo ciclo", code:other, status:"draft", active:false }),
     db.collection("groupSubjects").doc(secondGroup+"__"+id).set({groupId:secondGroup, subjectId:id, status:"active"}),
     db.collection("classrooms").doc(otherRoom).set({id:otherRoom, name:"Alterna", active:true}),
     db.collection("scheduleBlocks").doc(overlap).set({...slot,startMinute:570,endMinute:630})
   ]);
   const proposal={...draft,groupId:secondGroup,scheduleBlockId:overlap,assignedHoursHundredths:1};
-  // Different block IDs and cycles: isolate each of the three occupied resources.
+  // Different block IDs in the same cycle: isolate each of the three occupied resources.
   assert.match((await (await post({...proposal,classroomId:otherRoom},admin.cookie)).json()).error,/cruce/);
   assert.match((await (await post({...proposal,teacherId:other},admin.cookie)).json()).error,/cruce/);
+  // In another cycle, the same teacher and room can reuse the overlapping block.
+  await group.update({ cycleId: other });
+  const newCycleResult = await post({ ...proposal, assignedHoursHundredths: 200 }, admin.cookie);
+  assert.equal(newCycleResult.status, 201);
+  const { assignment: newCycleAssignment } = await newCycleResult.json();
+  assert.equal(newCycleAssignment.cycleId, other);
+  assert.deepEqual((await ref.get()).data(), before);
+  const newCycleRef = db.collection("assignments").doc(newCycleAssignment.id);
+  await newCycleRef.delete();
+  await group.update({ cycleId: id });
   await db.collection("teacherAvailableProfiles").doc(other+"__MATCH").set({ teacherId:other, profileCode:"MATCH" });
   assert.match((await (await post({...proposal,groupId:id,classroomId:otherRoom,teacherId:other},admin.cookie)).json()).error,/cruce/);
   const distinctModule=await post({...proposal,scheduleBlockId:secondBlock,teacherId:other},admin.cookie);

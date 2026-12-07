@@ -22,7 +22,7 @@ describe("T13 teachers domain, max-hours floor, and AC31 load breakdown", () => 
     expect(canSetTeacherMaxHours(950, 1000)).toBe(false);
   });
 
-  it("AC18 + RN-04 + AC31: sums active hours across cycles, ignores cancelled, and breaks down load by coordinator without leaking group or assignment ids", () => {
+  it("AC18 + RN-04 + AC31: sums hours only in the active cycle, ignores cancelled, and breaks down load by coordinator without leaking group or assignment ids", () => {
     const groupCareerByGroupId = new Map<string, string>([
       ["secret-group-isc", "career-isc"],
       ["secret-group-der", "career-der"]
@@ -36,7 +36,7 @@ describe("T13 teachers domain, max-hours floor, and AC31 load breakdown", () => 
       ["coord-der", "Coord Derecho"]
     ]);
 
-    const summary = computeTeacherLoadSummary({
+    const input = {
       teacherId: "teacher-shared",
       assignments: [
         {
@@ -51,7 +51,14 @@ describe("T13 teachers domain, max-hours floor, and AC31 load breakdown", () => 
           status: "active",
           assignedHoursHundredths: 400,
           groupId: "secret-group-der",
-          cycleId: "2026-2"
+          cycleId: "2026-1"
+        },
+        {
+          teacherId: "teacher-shared",
+          status: "active",
+          assignedHoursHundredths: 1300,
+          groupId: "secret-group-der",
+          cycleId: "2025-3"
         },
         {
           teacherId: "teacher-shared",
@@ -72,6 +79,13 @@ describe("T13 teachers domain, max-hours floor, and AC31 load breakdown", () => 
       careerCoordinatorByCareerId,
       coordinatorNameById,
       viewerCoordinatorId: "coord-isc"
+    };
+    const cycleId = "2026-1";
+    const summary = computeTeacherLoadSummary({ ...input, cycleId });
+    const noActiveCycle = null;
+    expect(computeTeacherLoadSummary({ ...input, cycleId: noActiveCycle })).toEqual({
+      assignedHoursHundredths: 0,
+      loadBreakdown: []
     });
 
     expect(summary.assignedHoursHundredths).toBe(1000);
@@ -98,12 +112,14 @@ describe("T13 teachers domain, max-hours floor, and AC31 load breakdown", () => 
   it("buckets unassigned-coordinator careers cleanly", () => {
     const summary = computeTeacherLoadSummary({
       teacherId: "teacher-1",
+      cycleId: "2026-1",
       assignments: [
         {
           teacherId: "teacher-1",
           status: "active",
           assignedHoursHundredths: 500,
-          careerId: "career-orphan"
+          careerId: "career-orphan",
+          cycleId: "2026-1"
         }
       ],
       groupCareerByGroupId: new Map(),

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { z } from "zod";
 import {
   isValidProfileCode,
@@ -118,6 +119,28 @@ function teacherNameKey(normalizedName: string): string {
   return Buffer.from(JSON.stringify([normalizedName])).toString("base64url");
 }
 
+async function readActiveCycleId(db: Firestore, tx?: Transaction): Promise<string | null> {
+  const lock = db.collection("systemLocks").doc("activeAcademicCycle");
+  const pointer = await (tx ? tx.get(lock) : lock.get());
+  const cycleId: unknown = pointer.get("cycleId");
+  if (typeof cycleId !== "string" || !cycleId) return null;
+
+  const ref = db.collection("academicCycles").doc(cycleId);
+  const cycle = await (tx ? tx.get(ref) : ref.get());
+  return cycle.get("status") === "active" && cycle.get("active") === true ? cycleId : null;
+}
+
+function activeAssignmentsForCycle(db: Firestore, cycleId: string) {
+  return db.collection("assignments").where("cycleId", "==", cycleId).where("status", "==", "active");
+}
+
+async function readActiveTeacherAssignmentHours(db: Firestore, tx: Transaction, teacherId: string): Promise<number> {
+  const cycleId = await readActiveCycleId(db, tx);
+  if (!cycleId) return 0;
+  const snapshot = await tx.get(activeAssignmentsForCycle(db, cycleId).where("teacherId", "==", teacherId));
+  return sumActiveTeacherAssignmentHours(snapshot.docs);
+}
+
 function sumActiveTeacherAssignmentHours(docs: ReadonlyArray<{ data: () => Record<string, unknown> }>): number {
   let sum = 0;
   for (const doc of docs) {
@@ -166,6 +189,7 @@ export async function listTeachers(
 
   const db = getAdminFirestore();
   const isAdmin = isAdminRole(actor!.role);
+  const cycleId = await readActiveCycleId(db);
 
   let teacherDocs: Array<{ id: string; data: () => Record<string, unknown> }>;
   let profileDocs: Array<{ id: string; data: () => Record<string, unknown> }>;
@@ -191,7 +215,7 @@ export async function listTeachers(
       db.collection("coordinators").get(),
       db.collection("coordinatorCareers").get(),
       db.collection("groups").get(),
-      db.collection("assignments").where("status", "==", "active").get()
+      cycleId ? activeAssignmentsForCycle(db, cycleId).get() : null
     ]);
 
     teacherDocs = teachersSnap.docs;
@@ -200,7 +224,7 @@ export async function listTeachers(
     coordinatorDocs = coordinatorsSnap.docs;
     coordCareerDocs = coordCareersSnap.docs;
     groupDocs = groupsSnap.docs;
-    activeAssignmentDocs = activeAssignmentsSnap.docs;
+    activeAssignmentDocs = activeAssignmentsSnap?.docs ?? [];
   } else {
     const scopedTeacherIds = actor!.teacherIds;
     const [
@@ -216,9 +240,11 @@ export async function listTeachers(
       queryWhereIn(db.collection("coordinatorTeachers"), "teacherId", scopedTeacherIds),
       db.collection("coordinators").get(),
       db.collection("coordinatorCareers").get(),
-      queryWhereIn(db.collection("assignments"), "teacherId", scopedTeacherIds, (q) =>
-        q.where("status", "==", "active")
-      )
+      cycleId
+        ? queryWhereIn(db.collection("assignments"), "teacherId", scopedTeacherIds, (query) =>
+            query.where("cycleId", "==", cycleId).where("status", "==", "active")
+          )
+        : []
     ]);
 
     const referencedGroupIds = scopedAssignments
@@ -337,6 +363,7 @@ export async function listTeachers(
 
       const load = computeTeacherLoadSummary({
         teacherId: teacher.id,
+        cycleId,
         assignments: activeAssignments,
         groupCareerByGroupId,
         careerCoordinatorByCareerId,
@@ -582,14 +609,14 @@ export async function upsertTeacher(
       }
     }
 
-    const [existingProfilesSnap, existingCoordLinksSnap, teacherAssignmentsSnap] = await Promise.all([
+    const [existingProfilesSnap, existingCoordLinksSnap, activeAssignedHoursHundredths] = await Promise.all([
       parsed.data.id
         ? tx.get(db.collection("teacherAvailableProfiles").where("teacherId", "==", teacherId))
         : Promise.resolve(null),
       parsed.data.id
         ? tx.get(db.collection("coordinatorTeachers").where("teacherId", "==", teacherId))
         : Promise.resolve(null),
-      tx.get(db.collection("assignments").where("teacherId", "==", teacherId))
+      parsed.data.id ? readActiveTeacherAssignmentHours(db, tx, teacherId) : 0
     ]);
 
     const previousCoordIds = existingCoordLinksSnap
@@ -616,7 +643,6 @@ export async function upsertTeacher(
       };
     }
 
-    const activeAssignedHoursHundredths = sumActiveTeacherAssignmentHours(teacherAssignmentsSnap.docs);
     if (!canSetTeacherMaxHours(maxHoursHundredths, activeAssignedHoursHundredths)) {
       return {
         ok: false as const,
@@ -823,9 +849,9 @@ export async function updateTeacherOperationalFields(
       };
     }
 
-    const [existingProfilesSnap, teacherAssignmentsSnap] = await Promise.all([
+    const [existingProfilesSnap, activeAssignedHoursHundredths] = await Promise.all([
       tx.get(db.collection("teacherAvailableProfiles").where("teacherId", "==", teacherId)),
-      tx.get(db.collection("assignments").where("teacherId", "==", teacherId))
+      nextMaxHoursHundredths !== undefined ? readActiveTeacherAssignmentHours(db, tx, teacherId) : 0
     ]);
 
     const previousTeacher = teacherSnap.data() as StoredTeacherDoc;
@@ -836,9 +862,6 @@ export async function updateTeacherOperationalFields(
 
     const effectiveMaxHoursHundredths = nextMaxHoursHundredths ?? previousTeacher.maxHoursHundredths;
     if (nextMaxHoursHundredths !== undefined) {
-      const activeAssignedHoursHundredths = sumActiveTeacherAssignmentHours(
-        teacherAssignmentsSnap.docs
-      );
       if (!canSetTeacherMaxHours(effectiveMaxHoursHundredths, activeAssignedHoursHundredths)) {
         return {
           ok: false as const,
