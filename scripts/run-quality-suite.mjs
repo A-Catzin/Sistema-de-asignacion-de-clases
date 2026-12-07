@@ -91,15 +91,25 @@ async function waitForHealth(baseUrl, timeoutMs = 25000) {
   throw new Error(`Timed out waiting for ${baseUrl}/api/health to respond 200.`);
 }
 
+// Emulator resets are idempotent, so a network failure is retried once.
+// The underlying cause is logged because fetch only reports "fetch failed".
+async function deleteWithRetry(url) {
+  try {
+    return await fetch(url, { method: "DELETE" });
+  } catch (error) {
+    const cause = error?.cause?.code ?? error?.cause?.message ?? String(error?.cause ?? error);
+    console.warn(`[RESET] DELETE ${url} failed (${cause}); retrying once...`);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    return fetch(url, { method: "DELETE" });
+  }
+}
+
 async function resetEmulators({ firestoreHost, authHost, projectId }) {
   const [firestoreRes, authRes] = await Promise.all([
-    fetch(
-      `http://${firestoreHost}/emulator/v1/projects/${projectId}/databases/(default)/documents`,
-      { method: "DELETE" }
+    deleteWithRetry(
+      `http://${firestoreHost}/emulator/v1/projects/${projectId}/databases/(default)/documents`
     ),
-    fetch(`http://${authHost}/emulator/v1/projects/${projectId}/accounts`, {
-      method: "DELETE"
-    })
+    deleteWithRetry(`http://${authHost}/emulator/v1/projects/${projectId}/accounts`)
   ]);
 
   if (!firestoreRes.ok) {
