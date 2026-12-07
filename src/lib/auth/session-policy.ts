@@ -88,7 +88,7 @@ export function validateCsrfHeaders(input: {
 export function parseTrustedOrigins(value: string | undefined): string[] {
   return (value ?? "").split(",").flatMap((entry) => {
     const trimmed = entry.trim();
-    if (!trimmed) return [];
+    if (!trimmed || trimmed.includes("*")) return [];
     try {
       const { origin } = new URL(trimmed);
       return origin === "null" ? [] : [origin];

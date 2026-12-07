@@ -99,6 +99,7 @@ describe("T07/T08 auth session & CSRF policy", () => {
     expect(
       parseTrustedOrigins(" https://a.example/ , https://b.example:8443/login,not a url,* ")
     ).toEqual(["https://a.example", "https://b.example:8443"]);
+    expect(parseTrustedOrigins("https://*.example,https://c.example")).toEqual(["https://c.example"]);
   });
 
   it("computes secure cookie flag correctly across loopback HTTP and HTTPS/production", () => {
