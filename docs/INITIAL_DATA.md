@@ -35,6 +35,7 @@ Tras completar estos 9 pasos, cada `coordinator` (dentro de su carrera) o `admin
 ## Bootstrap controlado del administrador inicial (T23)
 
 1. Habilitar Google como proveedor en Firebase Authentication y autorizar el dominio del entorno de prueba. Mantener Firestore en modo de producción y usar solo datos ficticios.
+   Configurar la variable de servidor `APP_ORIGIN` con la URL pública exacta del sitio (por ejemplo, `https://<backend>--<proyecto>.<región>.hosted.app`, sin ruta). App Hosting reenvía las solicitudes al dominio interno de Cloud Run, así que sin esta variable la validación de origen rechaza todas las acciones con `origin-mismatch`. Para varios dominios, separarlos con comas.
 2. Configurar temporalmente el secreto de servidor `BOOTSTRAP_ADMIN_TOKEN` (mínimo 16 caracteres aleatorios, nunca en Git ni en variables `NEXT_PUBLIC_*`).
 3. En `/login`, elegir **Configurar primer administrador**, introducir el código y seleccionar la cuenta de Google autorizada. El servidor verifica ambos y crea, en una transacción, el perfil `superadmin`, el candado `systemBootstrap/initialAdmin` y la auditoría. No se crea ninguna contraseña.
 4. Retirar el secreto del entorno inmediatamente después. La configuración no puede repetirse aunque el secreto continúe temporalmente habilitado.

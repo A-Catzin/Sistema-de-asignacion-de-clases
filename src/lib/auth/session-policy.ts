@@ -52,6 +52,8 @@ export function validateCsrfHeaders(input: {
   host: string | null;
   secFetchSite: string | null;
   requestedWith: string | null;
+  // Public origins accepted when a proxy rewrites Host (App Hosting forwards to run.app).
+  trustedOrigins?: readonly string[];
 }): CsrfDecision {
   if (input.requestedWith !== "XMLHttpRequest") {
     return { ok: false, reason: "missing-csrf-header" };
@@ -66,20 +68,34 @@ export function validateCsrfHeaders(input: {
   }
 
   if (input.origin !== null) {
-    if (!input.host) {
+    let origin: URL;
+    try {
+      origin = new URL(input.origin);
+    } catch {
       return { ok: false, reason: "origin-mismatch" };
     }
-    try {
-      const originHost = new URL(input.origin).host;
-      if (originHost.toLowerCase() !== input.host.toLowerCase()) {
-        return { ok: false, reason: "origin-mismatch" };
-      }
-    } catch {
+    const sameHost = Boolean(input.host) && origin.host.toLowerCase() === input.host?.toLowerCase();
+    if (!sameHost && !(input.trustedOrigins ?? []).includes(origin.origin)) {
       return { ok: false, reason: "origin-mismatch" };
     }
   }
 
   return { ok: true };
+}
+
+// Parses a comma-separated list of exact origins (for example APP_ORIGIN).
+// Paths are dropped and invalid entries, including wildcards, are ignored.
+export function parseTrustedOrigins(value: string | undefined): string[] {
+  return (value ?? "").split(",").flatMap((entry) => {
+    const trimmed = entry.trim();
+    if (!trimmed) return [];
+    try {
+      const { origin } = new URL(trimmed);
+      return origin === "null" ? [] : [origin];
+    } catch {
+      return [];
+    }
+  });
 }
 
 export function shouldUseSecureCookie(input: {
