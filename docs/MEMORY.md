@@ -90,7 +90,8 @@ T01 tiene preparación documental activa; no hay implementación ejecutable del 
 | K10 | Fuente JetBrains Mono solo declarada; auditoría visual no ejecutada | Tipografía efectiva y accesibilidad sin comprobar | Fallback explícito y revisión visual en T20/T26 |
 | K11 | Presupuesto $0, pero sin consumo, calendario ni SLO medidos | No se puede prometer gratuidad/capacidad/fecha; Blaze puede facturar excedentes | T02/T05/T26/T27; controles y costos por servicio |
 | K12 | Reglas anteriores confirmadas; estado heredado `active` requiere interpretación | Una «limpieza» técnica puede alterar comportamiento autorizado | T03/T15; conservar excepciones y documentar estados |
-| K13 | Cuentas nuevas sin bootstrap implementado | Aprovisionamiento inicial podría abrir escalamiento si es inseguro | T09/T23; no se migrarán hashes ni contraseñas anteriores |
+| K13 | Resuelto: bootstrap de un solo uso con Google y secreto de operador | Aprovisionamiento inicial podría abrir escalamiento si es inseguro | T09/T23 y acceso con Google; candado `systemBootstrap/initialAdmin`. No se migran hashes ni contraseñas anteriores |
+| K14 | App Hosting reescribe `Host` al dominio interno de Cloud Run | Sin `APP_ORIGIN`, la validación CSRF rechaza todas las acciones con `origin-mismatch` | Configurar `APP_ORIGIN`; las pruebas locales y el CI no detectan este fallo. Véase [DEPLOYMENT_PREPARATION](DEPLOYMENT_PREPARATION.md) |
 
 No se reproducen defectos de runtime en esta entrega: los hallazgos estáticos son riesgos o discrepancias, no resultados de pruebas fallidas inventadas.
 
