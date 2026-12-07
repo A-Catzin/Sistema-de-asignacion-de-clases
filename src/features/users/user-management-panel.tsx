@@ -9,10 +9,12 @@ import type { ManagedUserSummary } from "@/application/users/provisioning";
 import type { UserRole } from "@/lib/auth/session-policy";
 
 export function UserManagementPanel({
+  allowPasswordProvisioning,
   initialUsers,
   currentAdminUid,
   currentActorRole
 }: Readonly<{
+  allowPasswordProvisioning: boolean;
   initialUsers: readonly ManagedUserSummary[];
   currentAdminUid: string;
   currentActorRole: UserRole;
@@ -32,7 +34,7 @@ export function UserManagementPanel({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-xl border border-line bg-card p-6 shadow-subtle">
+      {allowPasswordProvisioning ? <section className="rounded-xl border border-line bg-card p-6 shadow-subtle">
         <h2 className="text-base font-semibold text-ink">Aprovisionar cuenta nueva</h2>
         <p className="mt-1 text-sm text-muted">
           Solo administración puede crear cuentas y asignar su rol inicial.
@@ -114,21 +116,20 @@ export function UserManagementPanel({
             </Button>
           </div>
         </form>
+      </section> : null}
 
-        {feedback ? (
-          <div
-            role={feedback.kind === "error" ? "alert" : "status"}
-            className={
-              feedback.kind === "error"
-                ? "mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300"
-                : "mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-            }
-          >
-            {feedback.text}
-          </div>
-        ) : null}
-      </section>
-
+      {feedback ? (
+        <div
+          role={feedback.kind === "error" ? "alert" : "status"}
+          className={
+            feedback.kind === "error"
+              ? "mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300"
+              : "mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+          }
+        >
+          {feedback.text}
+        </div>
+      ) : null}
       <section className="rounded-xl border border-line bg-card p-6 shadow-subtle">
         <h2 className="text-base font-semibold text-ink">Cuentas registradas ({users.length})</h2>
         <div className="mt-4 overflow-x-auto">

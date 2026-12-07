@@ -4,6 +4,7 @@ export type AuditEventType =
   | "user.provision"
   | "user.update"
   | "user.bootstrap"
+  | "user.access.decide"
   | "coordinator.scope.replace"
   | "module_access.role.update"
   | "module_access.user.update"

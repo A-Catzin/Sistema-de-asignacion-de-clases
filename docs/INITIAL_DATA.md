@@ -34,10 +34,14 @@ Tras completar estos 9 pasos, cada `coordinator` (dentro de su carrera) o `admin
 
 ## Bootstrap controlado del administrador inicial (T23)
 
-1. Habilitar temporalmente la variable de entorno de servidor `BOOTSTRAP_ADMIN_TOKEN` (mínimo 16 caracteres aleatorios, nunca guardada en Git). Si falta o es demasiado corta, `POST /api/admin/bootstrap` falla cerrado con HTTP `403` (`bootstrap-disabled`).
-2. Ejecutar una sola solicitud `POST /api/admin/bootstrap` con cabeceras `X-Requested-With: XMLHttpRequest`, `Origin` válido y `X-Bootstrap-Token`. El servicio crea atómicamente el candado `systemBootstrap/initialAdmin`, la cuenta activa con rol `admin` y el evento inmutable `user.bootstrap` sin contraseñas en auditoría.
-3. Cualquier repetición o solicitud concurrente posterior devuelve HTTP `409` (`bootstrap-already-completed`) sin crear cuentas ni escalar privilegios (`AC03`, `AC38`).
-4. Retirar `BOOTSTRAP_ADMIN_TOKEN` del entorno inmediatamente después de crear el administrador inicial y aprovisionar al resto de coordinadores exclusivamente desde `/admin` (`POST /api/admin/users`).
+1. Habilitar Google como proveedor en Firebase Authentication y autorizar el dominio del entorno de prueba. Mantener Firestore en modo de producción y usar solo datos ficticios.
+2. Configurar temporalmente el secreto de servidor `BOOTSTRAP_ADMIN_TOKEN` (mínimo 16 caracteres aleatorios, nunca en Git ni en variables `NEXT_PUBLIC_*`).
+3. En `/login`, elegir **Configurar primer administrador**, introducir el código y seleccionar la cuenta de Google autorizada. El servidor verifica ambos y crea, en una transacción, el perfil `superadmin`, el candado `systemBootstrap/initialAdmin` y la auditoría. No se crea ninguna contraseña.
+4. Retirar el secreto del entorno inmediatamente después. La configuración no puede repetirse aunque el secreto continúe temporalmente habilitado.
+
+Una cuenta de Google sin perfil activo no recibe una sesión de la aplicación. Si no existe perfil, puede usar **Solicitar acceso**. Un administrador habilitado decide en **Administración → Solicitudes de acceso**. Al aprobar a un coordinador, su ámbito comienza vacío: las carreras y los docentes se asignan por separado. Solo el superadministrador puede aprobar el rol de administrador. Las solicitudes rechazadas no habilitan el acceso.
+
+El ingreso y aprovisionamiento con contraseña se mantienen solo para las pruebas en el emulador de Auth.
 
 ## Validaciones previas a la captura (idempotencia)
 
