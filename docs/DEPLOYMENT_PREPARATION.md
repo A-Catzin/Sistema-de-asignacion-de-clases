@@ -1,6 +1,6 @@
 # T27 — Diagnóstico de despliegue y observabilidad
 
-**Estado:** la demo está desplegada en un backend de Firebase App Hosting de prueba, con despliegue autorizado por el solicitante y administrador inicial creado (2026-12-07). El costo de operación, los índices y la observabilidad siguen sin validar, por lo que T27 continúa en curso. La demo con emuladores y datos ficticios sigue disponible.
+**Estado:** la demo está desplegada en un backend de Firebase App Hosting de prueba, con despliegue autorizado por el solicitante administrador inicial creado y `BOOTSTRAP_ADMIN_TOKEN` retirado (2026-12-07). La versión publicada incluye la carga docente y los cruces por ciclo activo. El costo de operación, los índices y la observabilidad siguen sin validar, por lo que T27 continúa en curso. La demo con emuladores y datos ficticios sigue disponible.
 
 ## Configuración del backend de App Hosting
 
@@ -40,4 +40,4 @@ La aplicación necesita un servidor Node.js: la [sesión](../src/lib/auth/server
 - **Observabilidad:** el [endpoint actual](../src/app/api/health/route.ts) devuelve estado de emuladores y no acredita disponibilidad de Auth o Firestore en producción. Definir comprobación de proceso y verificación funcional separadas; vigilar errores 5xx, latencia y consumo por servicio, con alertas y responsable designado. Evitar datos personales, cookies y tokens en logs.
 - **Autorización:** confirmar destino, operación y cuenta expresamente antes de crear, inspeccionar o configurar recursos remotos. La [UAT](UAT_CHECKLIST.md), la recuperación de T28 y la aprobación de T29 mantienen sus propios criterios. La revisión de privacidad queda pendiente y bloquea el uso de registros reales, no la demo sintética.
 
-**Siguiente paso:** retirar `BOOTSTRAP_ADMIN_TOKEN` del backend, validar el costo de App Hosting frente al objetivo de $0 y preparar las consultas, los índices y las comprobaciones de observabilidad. Si el costo no cumple la restricción, informar la limitación antes de ampliar el uso.
+**Siguiente paso:** validar el costo de App Hosting frente al objetivo de $0 y preparar las consultas, los índices y las comprobaciones de observabilidad. Si el costo no cumple la restricción, informar la limitación antes de ampliar el uso.

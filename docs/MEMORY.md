@@ -92,6 +92,7 @@ T01 tiene preparación documental activa; no hay implementación ejecutable del 
 | K12 | Reglas anteriores confirmadas; estado heredado `active` requiere interpretación | Una «limpieza» técnica puede alterar comportamiento autorizado | T03/T15; conservar excepciones y documentar estados |
 | K13 | Resuelto: bootstrap de un solo uso con Google y secreto de operador | Aprovisionamiento inicial podría abrir escalamiento si es inseguro | T09/T23 y acceso con Google; candado `systemBootstrap/initialAdmin`. No se migran hashes ni contraseñas anteriores |
 | K14 | App Hosting reescribe `Host` al dominio interno de Cloud Run | Sin `APP_ORIGIN`, la validación CSRF rechaza todas las acciones con `origin-mismatch` | Configurar `APP_ORIGIN`; las pruebas locales y el CI no detectan este fallo. Véase [DEPLOYMENT_PREPARATION](DEPLOYMENT_PREPARATION.md) |
+| K15 | Test intermitente en T18 (`tests/integration/planning-persistence.integration.ts`, carrera entre `add-group-subject` y `replace-manual-history`) | Hace fallar el CI de forma esporádica; no se sabe si es fragilidad del test o un problema real de concurrencia | Pendiente: registrar los códigos HTTP obtenidos en la aserción y analizar la causa. Reintentar el CI no la resuelve |
 
 No se reproducen defectos de runtime en esta entrega: los hallazgos estáticos son riesgos o discrepancias, no resultados de pruebas fallidas inventadas.
 
