@@ -267,26 +267,42 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
   const secretGroupDerId = `secret-grp-der-${runId}`;
   const asgIscActiveId = `asg-isc-act-${runId}`;
   const asgDerActiveId = `asg-der-act-${runId}`;
+  const asgPreviousId = `asg-previous-${runId}`;
+  const cycleId = "cycle-2026-2";
+  const previousCycleId = "cycle-2026-1";
+  const nextCycleId = "cycle-2027-1";
+  const cycles = adminDb.collection("academicCycles");
   const asgIscCancelledId = `asg-isc-can-${runId}`;
 
   await Promise.all([
+    cycles.doc(cycleId).set({ status: "active", active: true }),
+    cycles.doc(previousCycleId).set({ status: "finalized", active: false }),
+    cycles.doc(nextCycleId).set({ status: "draft", active: false }),
+    adminDb.collection("systemLocks").doc("activeAcademicCycle").set({ cycleId }),
+    adminDb.collection("assignments").doc(asgPreviousId).set({
+      teacherId: sharedTeacher.id,
+      groupId: secretGroupDerId,
+      cycleId: previousCycleId,
+      status: "active",
+      assignedHoursHundredths: 1200
+    }),
     adminDb.collection("groups").doc(secretGroupIscId).set({
       id: secretGroupIscId,
       careerId: careerIscId,
-      cycleId: "cycle-2026-1",
+      cycleId,
       status: "draft"
     }),
     adminDb.collection("groups").doc(secretGroupDerId).set({
       id: secretGroupDerId,
       careerId: careerDerId,
-      cycleId: "cycle-2026-2",
+      cycleId,
       status: "draft"
     }),
     adminDb.collection("assignments").doc(asgIscActiveId).set({
       id: asgIscActiveId,
       teacherId: sharedTeacher.id,
       groupId: secretGroupIscId,
-      cycleId: "cycle-2026-1",
+      cycleId,
       status: "active",
       assignedHoursHundredths: 600
     }),
@@ -294,7 +310,7 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
       id: asgDerActiveId,
       teacherId: sharedTeacher.id,
       groupId: secretGroupDerId,
-      cycleId: "cycle-2026-2",
+      cycleId,
       status: "active",
       assignedHoursHundredths: 400
     }),
@@ -302,7 +318,7 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
       id: asgIscCancelledId,
       teacherId: sharedTeacher.id,
       groupId: secretGroupIscId,
-      cycleId: "cycle-2026-1",
+      cycleId,
       status: "cancelled",
       assignedHoursHundredths: 300
     })
@@ -480,6 +496,34 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
   assert.equal(auditEvents.length, 3);
   assert.ok(auditEvents.some((event) => event.correlationId === createCorr));
 
+  // Rollover starts with no teaching load and leaves prior records unchanged.
+  const priorAssignment = adminDb.collection("assignments").doc(asgIscActiveId);
+  const historical = (await priorAssignment.get()).data();
+  const activated = await fetch(`${baseUrl}/api/cycle-activation`, {
+    method: "POST",
+    headers: {
+      Cookie: adminCookie,
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      Origin: baseUrl
+    },
+    body: JSON.stringify({ cycleId: nextCycleId })
+  });
+  assert.equal(activated.status, 201);
+  assert.deepEqual((await cycles.where("status", "==", "active").get()).docs.map((doc) => doc.id), [nextCycleId]);
+  assert.equal((await cycles.doc(cycleId).get()).get("status"), "finalized");
+  assert.deepEqual((await priorAssignment.get()).data(), historical);
+  for (const cookie of [adminCookie, coordIscCookie]) {
+    const response = await fetch(`${baseUrl}/api/teachers`, { headers: { Cookie: cookie } });
+    assert.equal(response.status, 200);
+    const teacher = ((await response.json()) as typeof coordList).teachers.find((item) => item.id === sharedTeacher.id);
+    assert.ok(teacher);
+    assert.equal(teacher.assignedHoursHundredths, 0);
+    assert.equal(teacher.availableHoursHundredths, 1000);
+    assert.deepEqual(teacher.loadBreakdown, []);
+  }
+  assert.equal((await patchSharedTeacher(adminCookie, { maxHours: 5 })).status, 200);
+
   // Cleanup synthetic docs & users.
   const teacherIdsToClean = [sharedTeacher.id, derOnlyTeacher.id, coordCreatedPayload.teacher.id];
   const [auditToDelete, namesSnap, availProfilesSnap, coordTeacherSnap] = await Promise.all([
@@ -525,6 +569,12 @@ test("T13: teachers CRUD, profiles, responsible coordinator, maxHours floor, AC3
     adminDb.collection("groups").doc(secretGroupDerId).delete(),
     adminDb.collection("assignments").doc(asgIscActiveId).delete(),
     adminDb.collection("assignments").doc(asgDerActiveId).delete(),
-    adminDb.collection("assignments").doc(asgIscCancelledId).delete()
+    adminDb.collection("assignments").doc(asgIscCancelledId).delete(),
+    adminDb.collection("assignments").doc(asgPreviousId).delete(),
+    cycles.doc(cycleId).delete(),
+    cycles.doc(previousCycleId).delete(),
+    cycles.doc(nextCycleId).delete(),
+    adminDb.collection("systemLocks").doc("activeAcademicCycle").delete(),
+    adminDb.collection("cycleActivationJobs").doc(nextCycleId).delete()
   ]);
 });

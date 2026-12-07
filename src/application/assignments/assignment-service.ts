@@ -204,7 +204,9 @@ export async function mutateAssignment(actor: Actor, raw: unknown) {
     await tx.getAll(...locks);
     let overlappingModuleDates = false;
     if (input.action !== "cancel") {
-      const active = db.collection("assignments").where("status", "==", "active");
+      const active = db.collection("assignments")
+        .where("cycleId", "==", g.cycleId)
+        .where("status", "==", "active");
       const snapshots = await Promise.all([
         tx.get(active.where("teacherId", "==", next.teacherId)),
         tx.get(active.where("groupId", "==", next.groupId)),

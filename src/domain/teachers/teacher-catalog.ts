@@ -68,6 +68,7 @@ export function canSetTeacherMaxHours(
 
 export function computeTeacherLoadSummary(input: Readonly<{
   teacherId: string;
+  cycleId: string | null;
   assignments: readonly AssignmentLoadInput[];
   groupCareerByGroupId: ReadonlyMap<string, string>;
   careerCoordinatorByCareerId: ReadonlyMap<string, string>;
@@ -80,9 +81,10 @@ export function computeTeacherLoadSummary(input: Readonly<{
   let totalHundredths = 0;
   const hoursByCoordinatorKey = new Map<string, number>();
 
-  // AC18 + RN-04: sum active assignment hours across all cycles; ignore cancelled records.
+  // AC18 + RN-04: operational load is limited to the active cycle.
   for (const assignment of input.assignments) {
-    if (assignment.teacherId !== input.teacherId || assignment.status !== "active") {
+    if (!input.cycleId || assignment.cycleId !== input.cycleId ||
+      assignment.teacherId !== input.teacherId || assignment.status !== "active") {
       continue;
     }
     const hours = Number(assignment.assignedHoursHundredths ?? 0);
