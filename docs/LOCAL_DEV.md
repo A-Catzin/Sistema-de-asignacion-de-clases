@@ -54,7 +54,8 @@ En dos terminales desde la raíz:
    ```
 
    Abrir:
-   - `http://127.0.0.1:3000` — tablero de estado del entorno local (`/api/health` en JSON; `/api/health/ready` comprueba Firestore y Auth y responde `503` si alguno falla).
+   - `http://127.0.0.1:3000` — redirige a `/login` sin sesión y a `/dashboard` con sesión.
+   - `http://127.0.0.1:3000/api/health` — estado del proceso y de los emuladores en JSON; `/api/health/ready` comprueba Firestore y Auth y responde `503` si alguno falla.
    - `http://127.0.0.1:3000/login` — inicio de sesión con Firebase Auth (emulador) y emisión de cookie `__session` en `/api/auth/session`. Muestra **Entrar con Google** y, solo con el emulador de Auth configurado, el formulario de contraseña para las cuentas sintéticas. Fuera del emulador el acceso es únicamente con Google.
    - `http://127.0.0.1:3000/dashboard` — panel protegido por sesión verificada en servidor.
    - `http://127.0.0.1:3000/carreras` — oferta académica (perfiles docentes, carreras y materias por ámbito).
