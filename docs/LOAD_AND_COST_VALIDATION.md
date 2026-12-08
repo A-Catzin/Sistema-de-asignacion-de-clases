@@ -59,7 +59,11 @@ Con `src/infrastructure/firebase/query-utils.ts` (`getDocsById` + `queryWhereIn`
 | `GET /api/reportes` (carrera del coordinador) | ~19 000 docs | ~1 200–1 800 docs | ~12× |
 | `GET /api/datos-incompletos` (carrera) | ~25 500 docs | ~1 800–2 500 docs | ~10× |
 
-**Límite operativo conocido:** las consultas globales sin filtro de un `admin`/`superadmin` en `/reportes` y `/datos-incompletos` siguen leyendo el universo completo (`~18 000–25 000` documentos a `1 300` grupos). En semanas pico, los administradores deben usar el filtro por grupo para revisiones rutinarias y ejecutar exportaciones globales solo cuando realmente se requieran.
+**Reportes por ciclo (T27, 2026-12-08):** `/reportes`, `/api/reportes` y `/api/reportes/csv` leen un solo ciclo por consulta: el activo por defecto (`systemLocks/activeAcademicCycle`) o el elegido con `cycleId`. Grupos y asignaciones se consultan por `cycleId`; carreras, materias, bloques y aulas solo por los ID referenciados. El costo de un reporte ya no crece con el historial de ciclos anteriores. Para administradores se sigue leyendo el catálogo de docentes completo, que alimenta el filtro por docente.
+
+**Datos incompletos por ciclo activo (T27, 2026-12-08):** `/datos-incompletos` revisa grupos, materias de grupo y asignaciones solo del ciclo activo. La carga docente que usa también cuenta solo ese ciclo, igual que el catálogo de docentes. Los catálogos (docentes, perfiles, materias, carreras, bloques y coordinaciones) se siguen leyendo completos en la vista de administrador porque no crecen con cada ciclo. Sin ciclo activo, solo se revisan los catálogos.
+
+**Auditoría filtrada (T27, 2026-12-08):** `/api/admin/audit` ordena y limita en Firestore también cuando se filtra, así que lee como máximo el límite pedido (50 por defecto, 200 como máximo), con los índices de `firestore.indexes.json`.
 
 ---
 

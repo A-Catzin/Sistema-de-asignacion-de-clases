@@ -22,6 +22,8 @@ export default async function ReportsPage() {
   const initialRows = report.ok ? report.rows : [];
   const initialGroups = report.ok ? report.groups : [];
   const initialTeachers = report.ok ? report.teachers : [];
+  const initialCycles = report.ok ? report.cycles : [];
+  const initialCycleId = report.ok ? report.selectedCycleId : null;
 
   return (
     <main id="main-content" tabIndex={-1} className="app-workspace">
@@ -31,7 +33,7 @@ export default async function ReportsPage() {
             Reportes de asignaciones activas
           </h1>
           <p className="text-sm text-muted">
-            Filtra asignaciones por grupo o docente y descarga catálogos y horarios en CSV.
+            Filtra asignaciones por ciclo, grupo o docente y descarga catálogos y horarios en CSV. Por defecto se muestra el ciclo activo.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -55,6 +57,8 @@ export default async function ReportsPage() {
         initialGroups={initialGroups}
         initialTeachers={initialTeachers}
         initialRows={initialRows}
+        initialCycles={initialCycles}
+        initialCycleId={initialCycleId}
       />
     </main>
   );

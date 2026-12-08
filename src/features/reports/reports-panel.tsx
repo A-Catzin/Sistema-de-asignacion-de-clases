@@ -2,7 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
-import type { ReportGroupOption, ReportTeacherOption } from "@/application/reports/report-service";
+import type {
+  ReportCycleOption,
+  ReportGroupOption,
+  ReportTeacherOption
+} from "@/application/reports/report-service";
 import type { ReportRow } from "@/domain/reports/csv";
 import { isAdminRole, type UserRole } from "@/lib/auth/session-policy";
 
@@ -10,13 +14,19 @@ export function ReportsPanel({
   actorRole,
   initialRows,
   initialGroups,
-  initialTeachers
+  initialTeachers,
+  initialCycles,
+  initialCycleId
 }: Readonly<{
   actorRole: UserRole;
   initialRows: readonly ReportRow[];
   initialGroups: readonly ReportGroupOption[];
   initialTeachers: readonly ReportTeacherOption[];
+  initialCycles: readonly ReportCycleOption[];
+  initialCycleId: string | null;
 }>) {
+  const [selectedCycleId, setSelectedCycleId] = useState<string>(initialCycleId ?? "");
+  const [cycles, setCycles] = useState<ReportCycleOption[]>([...initialCycles]);
   const [selectedGroupId, setSelectedGroupId] = useState<string>("");
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>("");
   const [rows, setRows] = useState<ReportRow[]>([...initialRows]);
@@ -25,12 +35,14 @@ export function ReportsPanel({
   const [errorText, setErrorText] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  function applyFilters(nextGroupId: string, nextTeacherId: string) {
+  function applyFilters(nextCycleId: string, nextGroupId: string, nextTeacherId: string) {
+    setSelectedCycleId(nextCycleId);
     setSelectedGroupId(nextGroupId);
     setSelectedTeacherId(nextTeacherId);
     setErrorText(null);
     startTransition(async () => {
       const qs = new URLSearchParams();
+      if (nextCycleId) qs.set("cycleId", nextCycleId);
       if (nextGroupId) qs.set("groupId", nextGroupId);
       if (nextTeacherId) qs.set("teacherId", nextTeacherId);
       const query = qs.toString();
@@ -42,6 +54,8 @@ export function ReportsPanel({
         rows?: ReportRow[];
         groups?: ReportGroupOption[];
         teachers?: ReportTeacherOption[];
+        cycles?: ReportCycleOption[];
+        selectedCycleId?: string | null;
       } | null;
       if (!res.ok || !body?.ok) {
         setErrorText(body?.error ?? "No se pudo consultar el reporte.");
@@ -50,10 +64,13 @@ export function ReportsPanel({
       setRows(body.rows ?? []);
       if (body.groups) setGroups(body.groups);
       if (body.teachers) setTeachers(body.teachers);
+      if (body.cycles) setCycles(body.cycles);
+      setSelectedCycleId(body.selectedCycleId ?? "");
     });
   }
 
   const csvQuery = new URLSearchParams();
+  if (selectedCycleId) csvQuery.set("cycleId", selectedCycleId);
   if (selectedGroupId) csvQuery.set("groupId", selectedGroupId);
   if (selectedTeacherId) csvQuery.set("teacherId", selectedTeacherId);
   const csvHref = csvQuery.toString() ? `/api/reportes/csv?${csvQuery.toString()}` : "/api/reportes/csv";
@@ -110,20 +127,39 @@ export function ReportsPanel({
               </h2>
               <p className="text-xs text-muted-foreground">
                 {isAdminRole(actorRole)
-                  ? "Vista y exportación CSV global de asignaciones activas (10 columnas)."
-                  : "Vista y exportación CSV limitada a los grupos de tus carreras autorizadas."}
+                  ? "Vista y exportación CSV global de asignaciones activas del ciclo elegido (10 columnas)."
+                  : "Vista y exportación CSV del ciclo elegido, limitada a los grupos de tus carreras autorizadas."}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2 text-xs font-semibold text-ink">
+              Ciclo:
+              <select
+                aria-label="Filtrar reporte por ciclo"
+                value={selectedCycleId}
+                disabled={isPending}
+                onChange={(event) => applyFilters(event.target.value, "", selectedTeacherId)}
+                className="focus-ring rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+              >
+                {selectedCycleId ? null : <option value="">Sin ciclo activo</option>}
+                {cycles.map((cycle) => (
+                  <option key={cycle.id} value={cycle.id}>
+                    {cycle.code}
+                    {cycle.status === "active" ? " (activo)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex items-center gap-2 text-xs font-semibold text-ink">
               Grupo:
               <select
                 aria-label="Filtrar reporte por grupo"
                 value={selectedGroupId}
                 disabled={isPending}
-                onChange={(event) => applyFilters(event.target.value, selectedTeacherId)}
+                onChange={(event) => applyFilters(selectedCycleId, event.target.value, selectedTeacherId)}
                 className="focus-ring rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
               >
                 <option value="">Todos ({groups.length})</option>
@@ -142,7 +178,7 @@ export function ReportsPanel({
                 aria-label="Filtrar reporte por docente"
                 value={selectedTeacherId}
                 disabled={isPending}
-                onChange={(event) => applyFilters(selectedGroupId, event.target.value)}
+                onChange={(event) => applyFilters(selectedCycleId, selectedGroupId, event.target.value)}
                 className="focus-ring rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
               >
                 <option value="">Todos ({teachers.length})</option>
