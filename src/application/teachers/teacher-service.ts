@@ -24,6 +24,7 @@ import {
   type AssignmentLoadInput,
   type TeacherSummary
 } from "@/domain/teachers/teacher-catalog";
+import { readActiveCycleId } from "@/application/cycles/active-cycle";
 import { queueAuditEventInTransaction } from "@/infrastructure/audit/audit-store";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
 import { getDocsById, queryWhereIn } from "@/infrastructure/firebase/query-utils";
@@ -117,17 +118,6 @@ function authzFailure(reason: string): TeacherFailure {
 
 function teacherNameKey(normalizedName: string): string {
   return Buffer.from(JSON.stringify([normalizedName])).toString("base64url");
-}
-
-async function readActiveCycleId(db: Firestore, tx?: Transaction): Promise<string | null> {
-  const lock = db.collection("systemLocks").doc("activeAcademicCycle");
-  const pointer = await (tx ? tx.get(lock) : lock.get());
-  const cycleId: unknown = pointer.get("cycleId");
-  if (typeof cycleId !== "string" || !cycleId) return null;
-
-  const ref = db.collection("academicCycles").doc(cycleId);
-  const cycle = await (tx ? tx.get(ref) : ref.get());
-  return cycle.get("status") === "active" && cycle.get("active") === true ? cycleId : null;
 }
 
 function activeAssignmentsForCycle(db: Firestore, cycleId: string) {
