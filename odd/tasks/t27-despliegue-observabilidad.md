@@ -14,8 +14,8 @@ Revisión estructural para el diagnóstico; pruebas de emulador y entorno objeti
 ## Tasks
 
 - **T27.1** · S1, S2, S4, S5 · Inline: diagnóstico y propuesta de controles · Firebase confirmado; servicio de ejecución y costo pendientes.
-- **T27.2** · S2, S3 · Pendiente: validar consultas e índices, definir región y credenciales para el destino elegido.
-- **T27.3** · S2, S3, S4 · Pendiente: comprobar observabilidad, cuotas y fallos en el entorno autorizado con datos sintéticos.
+- **T27.2** · S2, S3 · Inline · Índices revisados: no se requieren compuestos (L6). Región y credenciales siguen pendientes.
+- **T27.3** · S2, S3, S4 · Inline · Código de observabilidad listo en `feat/observability-health` (L7). Pendiente: desplegarlo, configurar alertas y presupuesto en consola, y revisar cuotas.
 
 ## Log
 
@@ -25,3 +25,7 @@ Revisión estructural para el diagnóstico; pruebas de emulador y entorno objeti
 - **L3.** Diagnóstico entregado en `5a6b5e7`. Verificación estructural: enlaces locales, estado de T27/T28 y referencia del manifiesto de índices. Evaluación nativa: `passive`; no se requiere revisión adicional.
 
 - **L4.** «A pues ya lo habiamos definido  anteriormente sera en firebase». Se acota la preparación a Firebase. App Hosting queda como candidato para Next.js, no como facturación aprobada.
+
+- **L5.** 2026-12-08: «Si puedes proceder» (lectura de índices y logs de `test-e42bd`). «Y arranca con el codigo de observavilidad».
+- **L6.** `test-e42bd` no tiene índices compuestos. Logs de App Hosting del 2026-12-07 18:36 al 2026-12-08 18:13: 80×200, 1×307, 1×403, 3×404, ningún `requires an index`. Las ~78 consultas de `src/` usan igualdad, `in` u orden por ID; `firestore.indexes.json` queda vacío de forma intencional.
+- **L7.** `/api/health/ready`, registro JSON de errores en `src/instrumentation.ts` y redacción de correos y tokens. RED: módulos ausentes; GREEN: 11/11 pruebas nuevas, 98/98 unitarias, tipos, lint y build. Con emuladores: `ready` 200. Sin emuladores: `not-ready` 503, dos líneas JSON de error y caché en la segunda llamada.
