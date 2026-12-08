@@ -223,36 +223,43 @@ textarea {
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
-.login-workspace {
-  @apply min-h-[calc(100svh-var(--masthead-height)-4px)] max-w-5xl items-center gap-0 sm:py-12;
+.login-landing {
+  @apply min-h-[calc(100svh-var(--masthead-height)-4px)] max-w-6xl justify-center gap-8 sm:gap-10 sm:py-10;
+}
+
+.login-hero-grid {
+  @apply grid gap-0 overflow-hidden rounded-xl border border-line shadow-subtle;
 }
 
 .login-intro {
-  @apply rounded-t-xl bg-brand px-6 py-7 text-white sm:px-9 sm:py-10;
+  @apply bg-brand px-6 py-7 text-white sm:px-9 sm:py-10;
 }
 
 .login-intro h1 {
-  max-width: 24ch;
-  font-size: clamp(1.5rem, 3.2vw, 2rem);
+  max-width: 22ch;
+  font-size: clamp(1.625rem, 3.2vw, 2.25rem);
   font-weight: 700;
-  line-height: 1.12;
+  line-height: 1.1;
   letter-spacing: -0.028em;
   text-wrap: balance;
 }
 
 .login-intro p {
-  @apply mt-3 max-w-[40ch] text-sm leading-6 text-slate-100 sm:text-base;
+  @apply mt-3 max-w-[46ch] text-sm leading-6 text-slate-100 sm:text-base;
 }
 
 .login-panel {
-  @apply rounded-b-xl border border-line bg-card px-5 py-6 sm:p-9;
+  @apply bg-card px-5 py-6 sm:p-9;
 }
 
 @media (min-width: 640px) {
   .tup-wordmark { width: 174px; height: 52px; }
-  .login-workspace { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-content: center; }
-  .login-intro { @apply h-full content-center rounded-l-xl rounded-tr-none; }
-  .login-panel { @apply h-full content-center rounded-r-xl rounded-bl-none; }
+}
+
+@media (min-width: 900px) {
+  .login-hero-grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr); }
+  .login-intro { @apply h-full content-center; }
+  .login-panel { @apply h-full content-center border-l border-line; }
 }
 
 ::selection {
