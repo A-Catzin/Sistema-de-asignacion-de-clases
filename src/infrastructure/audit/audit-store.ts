@@ -46,10 +46,9 @@ export async function listAuditEventsForAdmin(
     query = query.where("entityId", "==", filter.entityId);
   }
 
-  const hasFilters = Boolean(filter?.entityType || filter?.entityId);
-  const snapshot = hasFilters
-    ? await query.get()
-    : await query.orderBy("occurredAtIso", "desc").limit(clampedLimit).get();
+  // Filtered queries are ordered and limited in Firestore, so they read at most
+  // `clampedLimit` events. They rely on the composite indexes in firestore.indexes.json.
+  const snapshot = await query.orderBy("occurredAtIso", "desc").limit(clampedLimit).get();
 
   const events = snapshot.docs
     .map((doc) => doc.data() as AuditRecord)
