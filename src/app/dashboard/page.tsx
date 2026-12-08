@@ -111,9 +111,6 @@ export default async function DashboardPage({
           <h2 id="dashboard-modules" className="text-lg font-semibold text-ink">
             Módulos habilitados para tu cuenta ({visibleModules.length})
           </h2>
-          <Link href="/" className="focus-ring rounded text-sm font-semibold text-brand underline-offset-4 hover:underline">
-            Ver estado del entorno local
-          </Link>
         </div>
         {visibleModules.length ? (
           <nav aria-labelledby="dashboard-modules" className="grid gap-6 sm:gap-7">
