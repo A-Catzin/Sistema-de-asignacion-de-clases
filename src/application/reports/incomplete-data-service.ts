@@ -17,6 +17,7 @@ import {
   type IncompleteTeacherInput
 } from "@/domain/reports/incomplete-data";
 import { type ScheduleModule } from "@/domain/schedules/schedule-catalog";
+import { readActiveCycleId } from "@/application/cycles/active-cycle";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
 import { getDocsById, queryWhereIn } from "@/infrastructure/firebase/query-utils";
 import { isAdminRole } from "@/lib/auth/session-policy";
@@ -45,6 +46,9 @@ export async function getIncompleteData(
   const isAdmin = isAdminRole(actor!.role);
   const allowedCareerIds = new Set(actor!.careerIds);
   const allowedTeacherIds = new Set(actor!.teacherIds);
+  // Groups, group subjects and teaching load are checked for the active cycle only;
+  // past cycles would add noise and grow the reads with every cycle.
+  const activeCycleId = await readActiveCycleId(db);
 
   type DocLike = { id: string; data: () => Record<string, unknown> };
   let teacherDocs: DocLike[];
@@ -67,7 +71,6 @@ export async function getIncompleteData(
       subjectReqsSnap,
       careersSnap,
       groupsSnap,
-      groupSubjectsSnap,
       assignmentsSnap,
       blocksSnap,
       coordCareersSnap,
@@ -78,9 +81,17 @@ export async function getIncompleteData(
       db.collection("subjects").get(),
       db.collection("subjectRequirements").get(),
       db.collection("careers").get(),
-      db.collection("groups").get(),
-      db.collection("groupSubjects").get(),
-      db.collection("assignments").where("status", "==", "active").get(),
+      activeCycleId
+        ? db.collection("groups").where("cycleId", "==", activeCycleId).get().then((snap) => snap.docs)
+        : [],
+      activeCycleId
+        ? db
+            .collection("assignments")
+            .where("cycleId", "==", activeCycleId)
+            .where("status", "==", "active")
+            .get()
+            .then((snap) => snap.docs)
+        : [],
       db.collection("scheduleBlocks").get(),
       db.collection("coordinatorCareers").get(),
       db.collection("coordinators").get()
@@ -91,9 +102,13 @@ export async function getIncompleteData(
     subjectDocs = subjectsSnap.docs;
     subjectReqDocs = subjectReqsSnap.docs;
     careerDocs = careersSnap.docs;
-    groupDocs = groupsSnap.docs;
-    groupSubjectDocs = groupSubjectsSnap.docs;
-    assignmentDocs = assignmentsSnap.docs;
+    groupDocs = groupsSnap;
+    groupSubjectDocs = await queryWhereIn(
+      db.collection("groupSubjects"),
+      "groupId",
+      groupsSnap.map((doc) => doc.id)
+    );
+    assignmentDocs = assignmentsSnap;
     blockDocs = blocksSnap.docs;
     coordCareerDocs = coordCareersSnap.docs;
     coordinatorDocs = coordinatorsSnap.docs;
@@ -114,7 +129,11 @@ export async function getIncompleteData(
       queryWhereIn(db.collection("teacherAvailableProfiles"), "teacherId", scopedTeacherIds),
       queryWhereIn(db.collection("subjects"), "careerId", scopedCareerIds),
       getDocsById(db, "careers", scopedCareerIds),
-      queryWhereIn(db.collection("groups"), "careerId", scopedCareerIds),
+      activeCycleId
+        ? queryWhereIn(db.collection("groups"), "careerId", scopedCareerIds, (q) =>
+            q.where("cycleId", "==", activeCycleId)
+          )
+        : [],
       db.collection("coordinatorCareers").get(),
       db.collection("coordinators").get()
     ]);
@@ -125,9 +144,11 @@ export async function getIncompleteData(
     const [scopedSubjectReqs, scopedGroupSubjects, byTeacherAsg, byGroupAsg] = await Promise.all([
       queryWhereIn(db.collection("subjectRequirements"), "subjectId", scopedSubjectIds),
       queryWhereIn(db.collection("groupSubjects"), "groupId", scopedGroupIds),
-      queryWhereIn(db.collection("assignments"), "teacherId", scopedTeacherIds, (q) =>
-        q.where("status", "==", "active")
-      ),
+      activeCycleId
+        ? queryWhereIn(db.collection("assignments"), "teacherId", scopedTeacherIds, (q) =>
+            q.where("cycleId", "==", activeCycleId).where("status", "==", "active")
+          )
+        : [],
       queryWhereIn(db.collection("assignments"), "groupId", scopedGroupIds, (q) =>
         q.where("status", "==", "active")
       )

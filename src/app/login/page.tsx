@@ -1,4 +1,7 @@
+import Image from "next/image";
 import { redirect } from "next/navigation";
+import logo from "@/assets/LOGO_TUP.png";
+import whiteLogo from "@/assets/LOGO_TUP_BLANCO.webp";
 import { GoogleLogin } from "@/features/auth/google-login";
 import { LoginFeatureCarousel } from "@/features/auth/login-feature-carousel";
 import { LoginForm } from "@/features/auth/login-form";
@@ -134,36 +137,69 @@ export default async function LoginPage({
           <LoginFeatureCarousel />
         </div>
 
-        <section aria-labelledby="login-heading" className="login-panel">
-          <h2 id="login-heading" className="text-xl font-bold text-ink">
-            Iniciar sesión
-          </h2>
-          <p className="mb-6 mt-2 text-sm text-muted">
-            Usa tu cuenta institucional habilitada. Si necesitas acceso, solicítalo a administración.
-          </p>
-
-          {notice ? (
-            <div
-              className="mb-4 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm leading-6 text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200"
-              role="status"
-            >
-              {noticeMessages[notice]}
+        <section
+          aria-labelledby="login-heading"
+          className="login-panel flex flex-col justify-between gap-7"
+        >
+          <div className="space-y-6">
+            <div className="flex justify-center border-b border-line-subtle pb-5">
+              <div className="relative h-20 w-60 max-w-full overflow-hidden">
+                <Image
+                  src={logo}
+                  alt=""
+                  aria-hidden="true"
+                  priority
+                  sizes="240px"
+                  className="absolute top-1/2 w-full -translate-y-1/2 dark:hidden"
+                />
+                <Image
+                  src={whiteLogo}
+                  alt=""
+                  aria-hidden="true"
+                  priority
+                  sizes="240px"
+                  className="absolute top-1/2 hidden w-full -translate-y-1/2 dark:block"
+                />
+              </div>
             </div>
-          ) : null}
 
-          <GoogleLogin
-            bootstrapEnabled={(process.env.BOOTSTRAP_ADMIN_TOKEN?.trim().length ?? 0) >= 16}
-          />
-          {allowsLocalPasswordAuth() &&
-          process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === "true" ? (
-            <div className="mt-5 border-t border-line-subtle pt-4">
-              <LoginForm />
+            <div>
+              <p className="text-sm leading-6 text-muted">
+                Haz clic en el botón de Google y elige tu cuenta institucional para poder ingresar.
+              </p>
+
+              <h2
+                id="login-heading"
+                className="mt-4 text-lg font-bold tracking-tight text-brand dark:text-slate-100 sm:text-xl"
+              >
+                Iniciar sesión usando tu cuenta en:
+              </h2>
             </div>
-          ) : null}
 
-          <p className="mt-6 border-t border-line-subtle pt-4 text-xs leading-5 text-muted">
+            {notice ? (
+              <div
+                className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm leading-6 text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                role="status"
+              >
+                {noticeMessages[notice]}
+              </div>
+            ) : null}
+
+            <GoogleLogin
+              bootstrapEnabled={(process.env.BOOTSTRAP_ADMIN_TOKEN?.trim().length ?? 0) >= 16}
+            />
+
+            {allowsLocalPasswordAuth() &&
+            process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === "true" ? (
+              <div className="border-t border-line-subtle pt-4">
+                <LoginForm />
+              </div>
+            ) : null}
+          </div>
+
+          <p className="border-t border-line-subtle pt-4 text-xs leading-5 text-muted">
             Acceso exclusivo para Coordinación Académica, Administración y Superadministración del
-            Tecnológico Universitario Playacar.
+            Tecnológico Universitario Playacar. Si necesitas acceso, solicítalo a administración.
           </p>
         </section>
       </div>

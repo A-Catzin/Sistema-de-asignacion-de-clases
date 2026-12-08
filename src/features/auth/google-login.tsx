@@ -26,6 +26,35 @@ async function post(path: string, body: object, extra?: Record<string, string>) 
   };
 }
 
+function GoogleBrandIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.88-3c-1.07.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.11-6.7-4.94H1.29v3.1A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.29a12 12 0 0 0 0 10.8l4.01-3.1Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.6l4.01 3.1c.94-2.83 3.58-4.94 6.7-4.94Z"
+      />
+    </svg>
+  );
+}
+
 export function GoogleLogin({ bootstrapEnabled }: { bootstrapEnabled: boolean }) {
   const router = useRouter();
   const [isPending, start] = useTransition();
@@ -121,9 +150,15 @@ export function GoogleLogin({ bootstrapEnabled }: { bootstrapEnabled: boolean })
         </form>
       ) : (
         <>
-          <Button className="w-full" disabled={isPending} onClick={() => authenticate()}>
-            {isPending ? "Verificando cuenta…" : "Entrar con Google"}
-          </Button>
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() => authenticate()}
+            className="focus-ring inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-subtle transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-900/90 dark:text-slate-100 dark:hover:border-slate-500 dark:hover:bg-slate-800"
+          >
+            <GoogleBrandIcon />
+            <span>{isPending ? "Verificando cuenta…" : "Google"}</span>
+          </button>
           {bootstrapEnabled && (
             <Button variant="ghost" disabled={isPending} onClick={() => { setSetup(true); setError(""); }}>
               Configurar primer administrador

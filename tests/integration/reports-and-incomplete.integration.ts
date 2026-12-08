@@ -76,6 +76,11 @@ test("T21: scoped reports, 10-column CSV escaping/formula neutralization, auth d
   const asgIscActiveId = `asg-isc-act-${runId}`;
   const asgIscCancelledId = `asg-isc-can-${runId}`;
   const asgDerActiveId = `asg-der-act-${runId}`;
+  const pastCycleId = `cyc-past-${runId}`;
+  const groupPastId = `grp-past-${runId}`;
+  const asgPastId = `asg-past-${runId}`;
+  const activeCycleLock = adminDb.collection("systemLocks").doc("activeAcademicCycle");
+  const previousLock = await activeCycleLock.get();
 
   await Promise.all([
     adminDb.collection("userProfiles").doc(adminUser.uid).set({
@@ -119,6 +124,38 @@ test("T21: scoped reports, 10-column CSV escaping/formula neutralization, auth d
       name: `Ciclo ${runId}`,
       status: "active",
       active: true
+    }),
+    activeCycleLock.set({ cycleId }),
+    adminDb.collection("academicCycles").doc(pastCycleId).set({
+      id: pastCycleId,
+      code: `P_${runId.toUpperCase()}`,
+      name: `Ciclo anterior ${runId}`,
+      status: "closed",
+      active: false
+    }),
+    adminDb.collection("groups").doc(groupPastId).set({
+      id: groupPastId,
+      cycleId: pastCycleId,
+      careerId: careerIscId,
+      quarter: 1,
+      modality: "escolarizado",
+      shift: "matutino",
+      name: `ISC-PAST-${runId}`,
+      classroomId: null,
+      status: "final"
+    }),
+    adminDb.collection("assignments").doc(asgPastId).set({
+      id: asgPastId,
+      groupId: groupPastId,
+      careerId: careerIscId,
+      cycleId: pastCycleId,
+      subjectId: subIscId,
+      teacherId: teacherIscId,
+      scheduleBlockId: blockIscId,
+      classroomId: roomIscId,
+      assignedHoursHundredths: 200,
+      status: "active",
+      createdAtIso: "2026-06-01T10:00:00.000Z"
     }),
     adminDb.collection("careers").doc(careerIscId).set({
       id: careerIscId,
@@ -327,6 +364,8 @@ test("T21: scoped reports, 10-column CSV escaping/formula neutralization, auth d
   assert.ok(issueTypes.has("materia_sin_perfil"));
   assert.ok(issueTypes.has("grupo_sin_materias"));
   assert.ok(issueTypes.has("grupo_sin_aula"));
+  // Group and assignment checks only cover the active cycle.
+  assert.equal(coordIncRaw.includes(`ISC-PAST-${runId}`), false);
 
   // Admin sees both careers in report.
   const adminReportRes = await fetch(`${baseUrl}/api/reportes`, {
@@ -338,6 +377,60 @@ test("T21: scoped reports, 10-column CSV escaping/formula neutralization, auth d
   };
   assert.ok(adminReport.rows.some((r) => r.grupo === `ISC-1A-${runId}`));
   assert.ok(adminReport.rows.some((r) => r.grupo === `DER-1A-${runId}`));
+
+  const adminIncRes = await fetch(`${baseUrl}/api/datos-incompletos`, {
+    headers: { Cookie: adminCookie }
+  });
+  assert.equal(adminIncRes.status, 200);
+  const adminIncRaw = await adminIncRes.text();
+  assert.ok(adminIncRaw.includes(`DER-1A-${runId}`));
+  assert.equal(adminIncRaw.includes(`ISC-PAST-${runId}`), false);
+
+  // Reports default to the active cycle and accept ?cycleId= for past cycles.
+  const defaultReport = adminReport as unknown as {
+    rows: Array<{ grupo: string; ciclo: string }>;
+    selectedCycleId: string | null;
+    cycles: Array<{ id: string; code: string }>;
+  };
+  assert.equal(defaultReport.selectedCycleId, cycleId);
+  assert.equal(defaultReport.rows.some((r) => r.grupo === `ISC-PAST-${runId}`), false);
+  assert.ok(defaultReport.cycles.some((c) => c.id === cycleId));
+  assert.ok(defaultReport.cycles.some((c) => c.id === pastCycleId));
+
+  const pastReportRes = await fetch(`${baseUrl}/api/reportes?cycleId=${pastCycleId}`, {
+    headers: { Cookie: adminCookie }
+  });
+  assert.equal(pastReportRes.status, 200);
+  const pastReport = (await pastReportRes.json()) as {
+    rows: Array<{ grupo: string; ciclo: string }>;
+    groups: Array<{ id: string }>;
+    selectedCycleId: string;
+  };
+  assert.equal(pastReport.selectedCycleId, pastCycleId);
+  assert.deepEqual(pastReport.rows.map((r) => r.grupo), [`ISC-PAST-${runId}`]);
+  assert.equal(pastReport.rows[0].ciclo, `P_${runId.toUpperCase()}`);
+  assert.deepEqual(pastReport.groups.map((g) => g.id), [groupPastId]);
+
+  const coordPastRes = await fetch(`${baseUrl}/api/reportes?cycleId=${pastCycleId}`, {
+    headers: { Cookie: coordIscCookie }
+  });
+  assert.equal(coordPastRes.status, 200);
+  const coordPast = (await coordPastRes.json()) as { rows: Array<{ grupo: string }> };
+  assert.deepEqual(coordPast.rows.map((r) => r.grupo), [`ISC-PAST-${runId}`]);
+
+  const pastCsvRes = await fetch(`${baseUrl}/api/reportes/csv?cycleId=${pastCycleId}`, {
+    headers: { Cookie: adminCookie }
+  });
+  assert.equal(pastCsvRes.status, 200);
+  const pastCsv = await pastCsvRes.text();
+  assert.ok(pastCsv.includes(`ISC-PAST-${runId}`));
+  assert.equal(pastCsv.includes(`ISC-1A-${runId}`), false);
+
+  const missingCycleRes = await fetch(`${baseUrl}/api/reportes?cycleId=cyc-missing-${runId}`, {
+    headers: { Cookie: adminCookie }
+  });
+  assert.equal(missingCycleRes.status, 404);
+  assert.equal(((await missingCycleRes.json()) as { reason: string }).reason, "cycle-not-found");
 
   // 5. Quick CSV exports (templates, catalogs, teacher/group schedules) and /api/reportes/csv?teacherId=.
   const coordTeacherReportRes = await fetch(
@@ -501,6 +594,10 @@ test("T21: scoped reports, 10-column CSV escaping/formula neutralization, auth d
     adminDb.collection("coordinators").doc(coordIscUser.uid).delete(),
     adminDb.collection("coordinators").doc(coordDerUser.uid).delete(),
     adminDb.collection("academicCycles").doc(cycleId).delete(),
+    adminDb.collection("academicCycles").doc(pastCycleId).delete(),
+    adminDb.collection("groups").doc(groupPastId).delete(),
+    adminDb.collection("assignments").doc(asgPastId).delete(),
+    previousLock.exists ? activeCycleLock.set(previousLock.data()!) : activeCycleLock.delete(),
     adminDb.collection("careers").doc(careerIscId).delete(),
     adminDb.collection("careers").doc(careerDerId).delete(),
     adminDb.collection("coordinatorCareers").doc(`${coordIscUser.uid}__${careerIscId}`).delete(),

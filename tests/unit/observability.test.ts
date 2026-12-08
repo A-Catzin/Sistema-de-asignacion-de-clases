@@ -146,3 +146,32 @@ describe("T27 observability wiring", () => {
     expect(source).toContain('"Cache-Control": "no-store"');
   });
 });
+
+describe("T27 Firestore index manifest", () => {
+  type IndexField = { fieldPath: string; order?: string };
+  const manifest = JSON.parse(readFileSync(path.join(rootDir, "firestore.indexes.json"), "utf8")) as {
+    indexes: Array<{ collectionGroup: string; queryScope: string; fields: IndexField[] }>;
+  };
+  const signatures = manifest.indexes.map(
+    (index) =>
+      `${index.collectionGroup}:${index.queryScope}:${index.fields
+        .map((field) => `${field.fieldPath}:${field.order}`)
+        .join(",")}`
+  );
+
+  it("declares the composite indexes used by the filtered audit query", () => {
+    expect(signatures).toEqual(
+      expect.arrayContaining([
+        "auditEvents:COLLECTION:entityType:ASCENDING,occurredAtIso:DESCENDING",
+        "auditEvents:COLLECTION:entityId:ASCENDING,occurredAtIso:DESCENDING",
+        "auditEvents:COLLECTION:entityType:ASCENDING,entityId:ASCENDING,occurredAtIso:DESCENDING"
+      ])
+    );
+  });
+
+  it("orders and limits every audit query in Firestore", () => {
+    const source = readFileSync(path.join(rootDir, "src/infrastructure/audit/audit-store.ts"), "utf8");
+    expect(source).toContain('query.orderBy("occurredAtIso", "desc").limit(clampedLimit).get()');
+    expect(source).not.toContain("await query.get()");
+  });
+});
