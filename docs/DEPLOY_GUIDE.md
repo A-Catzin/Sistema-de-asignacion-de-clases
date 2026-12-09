@@ -134,4 +134,5 @@ Costo: según la [página de precios](https://cloud.google.com/products/observab
 - [ ] Superadministrador creado y `BOOTSTRAP_ADMIN_TOKEN` retirado
 - [ ] Comprobaciones del paso 7 correctas
 - [ ] Uptime check, alertas y presupuesto creados y probados
+- [ ] Respaldo inicial y procedimiento de recuperación revisados ([RECOVERY_RUNBOOK](RECOVERY_RUNBOOK.md))
 - [ ] Revisión de privacidad aprobada antes de capturar datos reales

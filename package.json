@@ -23,7 +23,11 @@
     "test:e2e:emulator": "firebase emulators:exec --only auth,firestore --project demo-sistema-asignacion \"node scripts/run-quality-suite.mjs --mode=e2e\"",
     "test:a11y:emulator": "firebase emulators:exec --only auth,firestore --project demo-sistema-asignacion \"node scripts/run-quality-suite.mjs --mode=e2e --only=e2e-a11y-responsive\"",
     "test:load:emulator": "firebase emulators:exec --only auth,firestore --project demo-sistema-asignacion \"node scripts/benchmark-t26.mjs\"",
+    "test:recovery:emulator": "firebase emulators:exec --only auth,firestore --project demo-sistema-asignacion \"node --test tests/integration/recovery-rehearsal.integration.ts\"",
     "test:quality:emulator": "firebase emulators:exec --only auth,firestore --project demo-sistema-asignacion \"node scripts/run-quality-suite.mjs --mode=all --with-build\"",
+    "backup:firestore": "node scripts/backup-restore.ts export",
+    "verify:backup": "node scripts/backup-restore.ts verify",
+    "restore:firestore": "node scripts/backup-restore.ts restore",
     "seed:emulator": "node scripts/seed-emulator.ts",
     "emulators:start": "firebase emulators:start --only auth,firestore --project demo-sistema-asignacion"
   },
