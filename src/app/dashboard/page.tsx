@@ -34,9 +34,11 @@ const moduleDetails: Record<AppModuleKey, { group: ModuleGroup; description: str
   admin: { group: "Revisar y administrar", description: "Administra cuentas y accesos según tu rol.", icon: ShieldCheck }
 };
 
-const coordinatorImports = [
-  { module: "docentes", kind: "teachers", label: "Importar docentes" },
+const csvImporters = [
+  { module: "carreras", kind: "careers", label: "Importar carreras" },
   { module: "carreras", kind: "subjects", label: "Importar materias" },
+  { module: "docentes", kind: "teachers", label: "Importar docentes" },
+  { module: "aulas", kind: "classrooms", label: "Importar aulas" },
   { module: "grupos", kind: "groups", label: "Importar grupos" }
 ] as const;
 
@@ -68,12 +70,11 @@ export default async function DashboardPage({
     return !blocked.has(mod.key);
   });
 
-  const visibleImports = user.role === "coordinator"
-    ? coordinatorImports.flatMap((item) => {
-        const visibleModule = visibleModules.find(({ key }) => key === item.module);
-        return visibleModule ? [{ ...item, href: `${visibleModule.href}#importar-${item.kind}` }] : [];
-      })
-    : [];
+  const visibleImports = csvImporters.flatMap((item) => {
+    if ((item.kind === "careers" || item.kind === "classrooms") && !isAdminRole(user.role)) return [];
+    const visibleModule = visibleModules.find(({ key }) => key === item.module);
+    return visibleModule ? [{ ...item, href: `${visibleModule.href}#importar-${item.kind}` }] : [];
+  });
 
   return (
     <main id="main-content" tabIndex={-1} className="app-workspace">
@@ -154,7 +155,7 @@ export default async function DashboardPage({
             <Upload aria-hidden="true" className="size-4 text-brand" />
             <h2 id="dashboard-imports" className="font-semibold text-ink">Importar CSV</h2>
           </div>
-          <p className="mt-1 text-sm text-muted">Descarga una plantilla o carga varias filas en una sola operación.</p>
+          <p className="mt-1 text-sm text-muted">Abre el formulario de cada catálogo para descargar su plantilla o cargar un archivo CSV.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {visibleImports.map(({ kind, href, label }) => (
               <Link key={kind} href={href} className="focus-ring inline-flex min-h-10 items-center rounded-md border border-line bg-panel px-3 text-sm font-semibold text-brand hover:bg-brandSoft">

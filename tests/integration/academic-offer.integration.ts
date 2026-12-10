@@ -483,11 +483,55 @@ test("T12: academic offer CRUD, relational validation, scope filtering, and atom
   assert.equal(coordOwnSubRes.status, 201);
   const coordOwnSub = ((await coordOwnSubRes.json()) as { subject: { id: string } }).subject;
 
+  // Career CSVs create catalog prerequisites without replacing existing careers.
+  const importCsv = (cookie: string, kind: "careers" | "subjects", csvText: string) =>
+    fetch(`${baseUrl}/api/csv/import`, {
+      method: "POST",
+      headers: { Cookie: cookie, "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest", Origin: baseUrl },
+      body: JSON.stringify({ kind, csvText })
+    });
+  const template = await fetch(`${baseUrl}/api/csv/export?kind=careers&template=1`, {
+    headers: { Cookie: adminCookie }
+  });
+  assert.equal(template.status, 200);
+  assert.match((await template.text()).replace(/^\uFEFF/, ""), /^"Código","Nombre"\r?\n/);
+  const newCareerCode = `CSV-${runId.toUpperCase()}`;
+  const csvCareers = `CodigoDePrueba,CarreraEnOrigen\n${newCareerCode.toLowerCase()},Carrera CSV\n${iscCode},Nombre que no reemplaza\n@,Inválida`;
+  assert.equal((await importCsv(coordCookie, "careers", csvCareers)).status, 403);
+  assert.equal((await adminDb.collection("careerCodes").doc(newCareerCode).get()).exists, false);
+  for (const expectedCreated of [1, 0]) {
+    const response = await importCsv(adminCookie, "careers", csvCareers);
+    assert.equal(response.status, 200);
+    const { summary } = await response.json();
+    assert.equal(summary.createdCount, expectedCreated);
+    assert.equal(summary.skippedOrLinkedCount, 2 - expectedCreated);
+    assert.equal(summary.errorCount, 1);
+    assert.equal(summary.errors[0].line, 4);
+  }
+  assert.equal((await adminDb.collection("careers").doc(iscCareer.id).get()).get("name"), `Sistemas ${runId}`);
+  const importedCareerId = (await adminDb.collection("careerCodes").doc(newCareerCode).get()).get("careerId");
+  assert.equal((await adminDb.collection("careers").doc(importedCareerId).get()).get("active"), true);
+  const subjectCsv = await importCsv(adminCookie, "subjects",
+    `Carrera,Clave,Materia,Cuatrimestre,HorasSemanales\n${newCareerCode},CSV01,Materia CSV,1,1.5`);
+  assert.equal(subjectCsv.status, 200);
+  assert.equal((await subjectCsv.json()).summary.createdCount, 1);
+  const importedSubjects = await adminDb.collection("subjects").where("careerId", "==", importedCareerId).get();
+  assert.equal(importedSubjects.size, 1);
+  const inactiveCareer = adminDb.collection("careers").doc(admCareer.id);
+  await inactiveCareer.update({ active: false });
+  const inactiveImport = await importCsv(adminCookie, "careers", `Código,Nombre\n${admCode},No reactivar`);
+  assert.equal(inactiveImport.status, 200);
+  const inactiveSummary = (await inactiveImport.json()).summary;
+  assert.equal(inactiveSummary.createdCount, 0);
+  assert.equal(inactiveSummary.errorCount, 1);
+  assert.match(inactiveSummary.errors[0].message, /inactiva/);
+  assert.equal((await inactiveCareer.get()).get("active"), false);
+
   // Cleanup synthetic docs & users.
-  const subjectIdsToClean = [iscSub.id, admSub.id, coordOwnSub.id];
+  const subjectIdsToClean = [iscSub.id, admSub.id, coordOwnSub.id, ...importedSubjects.docs.map(doc => doc.id)];
   const auditToDelete = await adminDb
     .collection("auditEvents")
-    .where("entityId", "in", [profileA, profileB, iscCareer.id, admCareer.id, ...subjectIdsToClean])
+    .where("entityId", "in", [profileA, profileB, iscCareer.id, admCareer.id, importedCareerId, ...subjectIdsToClean])
     .get();
 
   const [keysSnap, codesSnap] = await Promise.all([
@@ -505,6 +549,9 @@ test("T12: academic offer CRUD, relational validation, scope filtering, and atom
     ...auditToDelete.docs.map((doc) => doc.ref.delete()),
     ...keysSnap.docs.map((doc) => doc.ref.delete()),
     ...codesSnap.docs.map((doc) => doc.ref.delete()),
+    ...importedSubjects.docs.map(doc => doc.ref.delete()),
+    adminDb.collection("careers").doc(importedCareerId).delete(),
+    adminDb.collection("careerCodes").doc(newCareerCode).delete(),
     adminAuth.deleteUsers([adminUser.uid, coordUser.uid]),
     adminDb.collection("userProfiles").doc(adminUser.uid).delete(),
     adminDb.collection("userProfiles").doc(coordUser.uid).delete(),

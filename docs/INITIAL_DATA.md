@@ -26,6 +26,8 @@ El orden está fijado en [initial-data-plan.ts](../src/domain/initialization/ini
 
 Tras completar estos 9 pasos, cada `coordinator` (dentro de su carrera) o `admin` crea los grupos iniciales en estado `draft` con sus materias (`groupSubjects`) y asignaciones.
 
+Para cargar varias carreras, administración puede usar **Panel principal → Importar CSV → Importar carreras**. La plantilla pide `Código,Nombre`; la carga solo crea carreras nuevas y no modifica las existentes. Importa las carreras antes de sus materias.
+
 ## Volúmenes estimados de operación (base T02)
 
 - **Usuarios:** ~30 cuentas totales (6 simultáneas habituales, picos de 10–20).

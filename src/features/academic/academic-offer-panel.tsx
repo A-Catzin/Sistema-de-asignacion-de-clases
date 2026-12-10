@@ -200,6 +200,14 @@ export function AcademicOfferPanel({
               </Button>
             </form>
           </section>
+          <div className="lg:col-span-2">
+            <CsvImportPanel
+              kind="careers"
+              title="Importar carreras desde CSV"
+              columnsHint="Columnas: Código y Nombre. No se modifican las carreras que ya existen."
+              onImported={() => refreshAll()}
+            />
+          </div>
         </div>
       ) : null}
 

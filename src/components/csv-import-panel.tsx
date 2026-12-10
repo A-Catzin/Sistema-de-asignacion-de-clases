@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Download, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export type CsvImportKind = "teachers" | "subjects" | "groups" | "classrooms";
+import type { CsvImportKind } from "@/application/csv/csv-transfer-service";
 
 type ImportSummary = {
   totalRows: number;

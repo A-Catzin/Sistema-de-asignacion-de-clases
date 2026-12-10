@@ -2,11 +2,11 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { listCareers, listSubjects, listTeacherProfiles, upsertSubjectWithRequirements } from "@/application/academic/offer-service";
+import { listCareers, listSubjects, listTeacherProfiles, upsertCareer, upsertSubjectWithRequirements } from "@/application/academic/offer-service";
 import { executePlanningCommand } from "@/application/groups/planning-service";
 import { listClassrooms, upsertClassroom } from "@/application/schedules/schedule-service";
 import { listTeachers, upsertTeacher } from "@/application/teachers/teacher-service";
-import { normalizeSubjectCode, normalizeTextKey } from "@/domain/academic/academic-offer";
+import { normalizeCareerCode, normalizeSubjectCode, normalizeTextKey } from "@/domain/academic/academic-offer";
 import {
   assertActiveActor,
   canAccessModule,
@@ -35,7 +35,8 @@ import { getAdminFirestore } from "@/infrastructure/firebase/admin";
 import { getDocsById, queryWhereIn } from "@/infrastructure/firebase/query-utils";
 import { isAdminRole } from "@/lib/auth/session-policy";
 
-export type CsvImportKind = "teachers" | "subjects" | "groups" | "classrooms";
+const CSV_IMPORT_KINDS = ["careers", "teachers", "subjects", "groups", "classrooms"] as const;
+export type CsvImportKind = (typeof CSV_IMPORT_KINDS)[number];
 export type CsvExportKind =
   | CsvImportKind
   | "teacher-schedule"
@@ -69,7 +70,7 @@ export type CsvImportSuccess = Readonly<{
 }>;
 
 const importPayloadSchema = z.object({
-  kind: z.enum(["teachers", "subjects", "groups", "classrooms"]),
+  kind: z.enum(CSV_IMPORT_KINDS),
   csvText: z
     .string()
     .min(1, "Sube un archivo CSV con contenido.")
@@ -77,6 +78,7 @@ const importPayloadSchema = z.object({
 });
 
 const EXPORT_MODULE_MAP: Record<CsvExportKind, readonly AppModuleKey[]> = {
+  careers: ["carreras"],
   teachers: ["docentes", "asignaciones", "reportes"],
   subjects: ["carreras", "grupos", "asignaciones", "reportes"],
   groups: ["grupos", "asignaciones", "reportes"],
@@ -197,6 +199,12 @@ function resolveModalityAndShift(
 
 function buildTemplateExport(kind: CsvImportKind): CsvExportSuccess {
   switch (kind) {
+    case "careers":
+      return {
+        ok: true,
+        filename: "plantilla-carreras.csv",
+        csv: serializeCsv(["Código", "Nombre"], [["ISC", "Ingeniería en Sistemas Computacionales"]])
+      };
     case "teachers":
       return {
         ok: true,
@@ -266,15 +274,17 @@ export async function exportCsvByKind(
   }
 
   if (params.template) {
-    if (
-      kind !== "teachers" &&
-      kind !== "subjects" &&
-      kind !== "groups" &&
-      kind !== "classrooms"
-    ) {
+    if (kind === "teacher-schedule" || kind === "group-schedule") {
       return fail(400, "invalid-template-kind", "Ese tipo de exportación no tiene plantilla de carga.");
     }
+    if (kind === "careers" && !canManageUsersAndAdminCatalogs(actor).ok) {
+      return fail(403, "forbidden-role", "Solo Administración puede cargar carreras.");
+    }
     return buildTemplateExport(kind);
+  }
+
+  if (kind === "careers") {
+    return fail(400, "invalid-export-kind", "Este tipo solo tiene plantilla de carga.");
   }
 
   const today = new Date().toISOString().slice(0, 10);
@@ -717,7 +727,15 @@ export async function importCsvByKind(
   const { kind, csvText } = parsedPayload.data;
 
   // Enforce module access and role policy per entity.
-  if (kind === "classrooms") {
+  if (kind === "careers") {
+    if (!canAccessModule(actor, "carreras").ok) {
+      return fail(403, "module-blocked", "No tienes acceso al módulo de carreras y materias.");
+    }
+    const adminAuthz = canManageUsersAndAdminCatalogs(actor);
+    if (!adminAuthz.ok) {
+      return fail(403, adminAuthz.reason, "Solo Administración puede cargar o crear carreras.");
+    }
+  } else if (kind === "classrooms") {
     if (!canAccessModule(actor, "aulas").ok) {
       return fail(403, "module-blocked", "No tienes acceso al módulo de aulas.");
     }
@@ -752,6 +770,40 @@ export async function importCsvByKind(
   const errors: Array<{ line: number; message: string }> = [];
   let createdCount = 0;
   let skippedOrLinkedCount = 0;
+
+  if (kind === "careers") {
+    const catalog = await listCareers(actor);
+    if (!catalog.ok) return fail(catalog.status, catalog.reason, catalog.error);
+    const activeByCode = new Map(catalog.careers.map((career) => [normalizeCareerCode(career.code), career.active]));
+
+    for (const row of parsedCsv.rows) {
+      const code = normalizeCareerCode(firstCell(row.values, ["codigo", "clavecarrera", "codigodeprueba"]));
+      const name = firstCell(row.values, ["nombre", "carrera", "carreraenorigen"]);
+      if (!code || !name) {
+        errors.push({ line: row.lineNumber, message: "Faltan campos obligatorios (Código y Nombre)." });
+        continue;
+      }
+      if (activeByCode.has(code)) {
+        if (activeByCode.get(code)) skippedOrLinkedCount += 1;
+        else errors.push({ line: row.lineNumber, message: `La carrera "${code}" está inactiva. Revísala antes de importar sus materias.` });
+        continue;
+      }
+      const result = await upsertCareer(actor, { code, name, active: true }, `${correlationId}-L${row.lineNumber}`);
+      if (result.ok) {
+        activeByCode.set(code, true);
+        createdCount += 1;
+      } else if (result.reason === "career-code-exists") {
+        skippedOrLinkedCount += 1;
+      } else {
+        errors.push({ line: row.lineNumber, message: result.error });
+      }
+    }
+
+    return {
+      ok: true,
+      summary: { kind, totalRows: parsedCsv.rows.length, createdCount, skippedOrLinkedCount, errorCount: errors.length, errors }
+    };
+  }
 
   if (kind === "teachers") {
     const profilesRes = await listTeacherProfiles(actor);

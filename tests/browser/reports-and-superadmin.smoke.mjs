@@ -56,6 +56,19 @@ test("T21-T24 & RF-04b desktop/mobile: real login, reports/CSV, incomplete data,
   // 1. Real login form as seeded superadmin -> /dashboard -> /reportes -> /api/reportes/csv -> /datos-incompletos.
   await signInViaForm(superPage, "superadmin@demo.local", demoPassword);
 
+  const superImports = superPage.getByRole("region", { name: "Importar CSV", exact: true });
+  await superImports.waitFor({ timeout: 5000 });
+  assert.deepEqual(await superImports.getByRole("link").allTextContents(), [
+    "Importar carreras", "Importar materias", "Importar docentes", "Importar aulas", "Importar grupos"
+  ]);
+  await superImports.getByRole("link", { name: "Importar carreras" }).click();
+  await superPage.waitForURL((url) => url.pathname === "/carreras" && url.hash === "#importar-careers");
+  await superPage.locator("#importar-careers").getByRole("link", { name: "Descargar plantilla CSV" }).waitFor();
+  await superPage.goto(`${base}/dashboard`);
+  await superImports.getByRole("link", { name: "Importar materias" }).click();
+  await superPage.waitForURL((url) => url.pathname === "/carreras" && url.hash === "#importar-subjects");
+  await superPage.getByRole("link", { name: "Descargar plantilla CSV" }).waitFor();
+
   await superPage.goto(`${base}/reportes`);
   await superPage.getByRole("heading", { name: "Reportes de asignaciones activas" }).waitFor();
   const reportRowsCount = await superPage.locator("tbody tr").count();
@@ -91,6 +104,11 @@ test("T21-T24 & RF-04b desktop/mobile: real login, reports/CSV, incomplete data,
     await coordPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     "unexpected horizontal overflow on /dashboard mobile"
   );
+
+  const coordImports = coordPage.getByRole("region", { name: "Importar CSV", exact: true });
+  assert.deepEqual(await coordImports.getByRole("link").allTextContents(), [
+    "Importar materias", "Importar docentes", "Importar grupos"
+  ]);
 
   await coordPage.goto(`${base}/reportes`);
   await coordPage.waitForURL(
