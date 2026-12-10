@@ -1013,15 +1013,25 @@ export function InteractiveAssignmentsBoard({
                     onClick={() => handleSelectGroup(g.id)}
                     className={
                       isSelected
-                        ? "focus-ring flex flex-col items-start gap-1 rounded-lg border-2 border-brand bg-brandSoft p-3.5 text-left transition-colors"
-                        : "focus-ring flex flex-col items-start gap-1 rounded-lg border border-line bg-panel/40 p-3.5 text-left transition-colors hover:border-brandLight hover:bg-brandSoft/45"
+                        ? "focus-ring flex min-h-[44px] flex-col items-start gap-1 rounded-2xl border-2 border-[#1e3a5f] bg-[#1e3a5f] p-4 text-left text-white shadow-card transition-all"
+                        : "focus-ring flex min-h-[44px] flex-col items-start gap-1 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-subtle transition-all hover:border-[#1e3a5f]/40 hover:bg-[#e8edf5]/50 dark:border-line dark:bg-card dark:hover:bg-brandSoft/45"
                     }
                   >
                     <div className="flex w-full flex-wrap items-center justify-between gap-1.5">
-                      <span className="font-semibold text-ink">{g.name}</span>
-                      <span className={statusBadgeClass(g.status)}>{STATUS_LABELS[g.status]}</span>
+                      <span className={isSelected ? "font-semibold text-white" : "font-semibold text-ink"}>
+                        {g.name}
+                      </span>
+                      <span
+                        className={
+                          isSelected
+                            ? "inline-flex items-center rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white"
+                            : statusBadgeClass(g.status)
+                        }
+                      >
+                        {STATUS_LABELS[g.status]}
+                      </span>
                     </div>
-                    <span className="text-xs text-muted">
+                    <span className={isSelected ? "text-xs text-slate-200" : "text-xs text-muted"}>
                       {modalityLabel(g.modality)} · {shiftLabel(g.shift)}
                     </span>
                   </button>
@@ -1045,17 +1055,25 @@ export function InteractiveAssignmentsBoard({
                   onClick={() => handleSelectTeacher(t.id)}
                   className={
                     isSelected
-                      ? "focus-ring flex flex-col items-start gap-1.5 rounded-lg border-2 border-brand bg-brandSoft p-3.5 text-left transition-colors"
-                      : "focus-ring flex flex-col items-start gap-1.5 rounded-lg border border-line bg-panel/40 p-3.5 text-left transition-colors hover:border-brandLight hover:bg-brandSoft/45"
+                      ? "focus-ring flex min-h-[44px] flex-col items-start gap-1.5 rounded-2xl border-2 border-[#1e3a5f] bg-[#1e3a5f] p-4 text-left text-white shadow-card transition-all"
+                      : "focus-ring flex min-h-[44px] flex-col items-start gap-1.5 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-subtle transition-all hover:border-[#1e3a5f]/40 hover:bg-[#e8edf5]/50 dark:border-line dark:bg-card dark:hover:bg-brandSoft/45"
                   }
                 >
                   <div className="flex w-full flex-wrap items-baseline justify-between gap-2">
-                    <span className="font-semibold text-ink">{t.name}</span>
-                    <span className="text-xs font-semibold tabular-nums text-brand">
+                    <span className={isSelected ? "font-semibold text-white" : "font-semibold text-ink"}>
+                      {t.name}
+                    </span>
+                    <span
+                      className={
+                        isSelected
+                          ? "text-xs font-semibold tabular-nums text-[#fef9ee]"
+                          : "text-xs font-semibold tabular-nums text-brand"
+                      }
+                    >
                       {formatHours(t.assignedHoursHundredths)} / {formatHours(t.maxHoursHundredths)} h
                     </span>
                   </div>
-                  <span className="line-clamp-1 text-xs text-muted">
+                  <span className={isSelected ? "line-clamp-1 text-xs text-slate-200" : "line-clamp-1 text-xs text-muted"}>
                     {t.profileCodes.length > 0
                       ? t.profileCodes.map((code) => profileNameByCode.get(code) ?? code).join(" · ")
                       : "Sin especialidades registradas"}

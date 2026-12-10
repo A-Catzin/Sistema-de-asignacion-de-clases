@@ -6,40 +6,44 @@
   color-scheme: light;
 
   --brand: #1e3a5f;
-  --brand-deep: #0f172a;
-  --brand-soft: #e8eef4;
+  --brand-deep: #182e4c;
+  --brand-soft: #e8edf5;
+  --brand-soft-strong: #d1dbeb;
   --brand-light: #3b5b82;
   --institutional-gold: #e8a020;
-  --canvas: #f1f5f9;
-  --masthead-height: 4rem;
+  --institutional-gold-soft: #fef9ee;
+  --canvas: #f5f7fa;
+  --canvas-gradient: linear-gradient(135deg, #f5f7fa 0%, #eef2f7 50%, #f0f4ff 100%);
+  --masthead-height: 3.5rem;
 
-  --ink: #0f172a;
-  --muted: #475569;
+  --ink: #1e293b;
+  --muted: #64748b;
   --muted-foreground: #64748b;
-  --line: #cbd5e1;
+  --line: #e2e8f0;
   --line-subtle: #e2e8f0;
-  --panel: #f1f5f9;
+  --panel: #f8fafc;
   --panel-elevated: #ffffff;
 
   --background: #ffffff;
-  --foreground: #0f172a;
+  --foreground: #1e293b;
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #1e293b;
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
+  --popover-foreground: #1e293b;
   --primary: #1e3a5f;
   --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
+  --secondary: #ffffff;
   --secondary-foreground: #1e3a5f;
-  --accent: #e8eef4;
+  --accent: #e8edf5;
   --accent-foreground: #1e3a5f;
-  --destructive: #b91c1c;
+  --destructive: #ef4444;
   --destructive-foreground: #ffffff;
-  --border: #cbd5e1;
-  --input: #7e8ca0;
+  --border: #e2e8f0;
+  --input: #cbd5e1;
   --ring: #1e3a5f;
 
-  --radius: 0.375rem;
+  --shadow-card: 0 4px 6px -1px rgba(30, 58, 95, 0.08), 0 2px 4px -2px rgba(30, 58, 95, 0.05);
+  --radius: 0.75rem;
   --tracking-normal: -0.01em;
 
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -54,7 +58,10 @@
   --brand: #60a5fa;
   --brand-deep: #93c5fd;
   --brand-soft: #1e293b;
+  --brand-soft-strong: #334155;
   --brand-light: #93c5fd;
+  --institutional-gold-soft: #2e2412;
+  --canvas-gradient: linear-gradient(135deg, #0f172a 0%, #111c33 50%, #0f172a 100%);
 
   --ink: #f8fafc;
   --muted: #94a3b8;
@@ -94,7 +101,8 @@ body {
 }
 
 body {
-  background: var(--canvas);
+  background: var(--canvas-gradient);
+  background-attachment: fixed;
   color: var(--foreground);
   font-family: var(--font-sans);
   letter-spacing: var(--tracking-normal);
@@ -110,21 +118,17 @@ textarea {
 }
 
 .focus-ring {
-  @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand;
+  @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a5f] focus-visible:ring-offset-2 dark:focus-visible:ring-brand;
 }
 
 .tup-masthead {
   --ring: #1e3a5f;
-  border-block: 3px solid #1e3a5f;
-  border-bottom: 1px solid #cbd5e1;
-  background: #fff;
-  color: #1e3a5f;
+  @apply sticky top-0 z-30 border-b border-slate-200 bg-white/80 backdrop-blur-md dark:border-line dark:bg-slate-900/90;
+  color: var(--brand);
 }
 
 .dark .tup-masthead {
-  background: var(--card);
   color: var(--ink);
-  border-bottom-color: var(--line);
 }
 
 .dark .tup-masthead-label {
@@ -132,8 +136,7 @@ textarea {
 }
 
 .tup-masthead-inner {
-  @apply flex w-full min-w-0 items-center gap-4 px-4 sm:gap-6 sm:px-6;
-  min-height: var(--masthead-height);
+  @apply mx-auto flex h-14 w-full max-w-7xl min-w-0 items-center justify-between gap-4 px-4 sm:px-6;
 }
 
 .tup-wordmark {
@@ -178,7 +181,7 @@ textarea {
 }
 
 .app-workspace {
-  @apply mx-auto grid w-full min-w-0 max-w-6xl content-start gap-5 px-4 py-6 sm:gap-6 sm:px-6 sm:py-8;
+  @apply mx-auto grid w-full min-w-0 max-w-7xl content-start gap-6 px-4 py-6 sm:gap-7 sm:px-6 sm:py-8;
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
@@ -193,33 +196,77 @@ textarea {
   accent-color: var(--brand);
 }
 
+.app-workspace :where(select) {
+  @apply min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-ink shadow-subtle transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a5f] focus-visible:ring-offset-1 dark:border-line dark:bg-card;
+}
+
+.app-workspace table {
+  @apply w-full border-collapse text-left text-sm;
+}
+
+.app-workspace thead th {
+  @apply bg-slate-50 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:bg-slate-800/70 dark:text-slate-300;
+}
+
+.app-workspace tbody tr {
+  @apply border-t border-slate-100 transition-colors hover:bg-[#e8edf5]/45 dark:border-line-subtle dark:hover:bg-slate-800/40;
+}
+
+.sed-card {
+  @apply rounded-2xl border border-slate-200 bg-white shadow-card dark:border-line dark:bg-card;
+}
+
+.chip-success {
+  @apply inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200;
+}
+
+.chip-warning {
+  @apply inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200;
+}
+
+.chip-danger {
+  @apply inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-800 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200;
+}
+
+.chip-info {
+  @apply inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200;
+}
+
+.chip-gold {
+  @apply inline-flex items-center gap-1.5 rounded-full border border-[#e8a020]/40 bg-[#fef9ee] px-3 py-1 text-xs font-semibold text-[#8a5a00] dark:border-[#e8a020]/50 dark:bg-[#2e2412] dark:text-[#f8c76b];
+}
+
+.selection-card-active {
+  @apply border-[#1e3a5f] bg-[#1e3a5f] text-white shadow-card;
+}
+
 .workspace-heading {
-  @apply flex flex-wrap items-center justify-between gap-4 border-b border-line pb-5;
+  @apply flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-5 dark:border-line;
 }
 
 .workspace-heading h1 {
-  margin-block: 0.35rem 0;
-  font-size: clamp(1.5rem, 2.6vw, 2.125rem);
-  letter-spacing: -0.028em;
-  line-height: 1.16;
+  margin-block: 0.25rem 0;
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
+  letter-spacing: -0.025em;
+  line-height: 1.18;
   text-wrap: balance;
 }
 
 .workspace-heading a {
-  min-height: 2.5rem;
+  min-height: 44px;
   align-content: center;
 }
 
 .dashboard-welcome {
-  @apply flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-card p-5 sm:p-7;
+  @apply flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-card sm:p-7 dark:border-line dark:bg-card;
 }
 
 .module-directory {
-  @apply grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3;
+  @apply grid gap-4 sm:grid-cols-2 lg:grid-cols-3;
 }
 
 .module-entry {
-  @apply grid h-full min-w-0 items-start gap-3 rounded-2xl border border-line bg-card p-4 transition-colors hover:border-brandLight hover:bg-brandSoft sm:min-h-28 sm:p-5;
+  @apply grid h-full min-w-0 items-start gap-3.5 rounded-2xl border border-slate-200 bg-white p-5 shadow-card transition-all hover:-translate-y-0.5 hover:border-[#1e3a5f]/40 hover:bg-[#e8edf5]/40 sm:min-h-28 dark:border-line dark:bg-card dark:hover:border-brandLight dark:hover:bg-brandSoft;
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
@@ -228,7 +275,7 @@ textarea {
 }
 
 .login-hero-grid {
-  @apply grid gap-0 overflow-hidden rounded-xl border border-line shadow-subtle;
+  @apply grid gap-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card dark:border-line dark:bg-card;
 }
 
 .login-intro {

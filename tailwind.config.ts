@@ -15,7 +15,10 @@ const config: Config = {
         brand: "var(--brand)",
         brandDeep: "var(--brand-deep)",
         brandSoft: "var(--brand-soft)",
+        brandSoftStrong: "var(--brand-soft-strong)",
         brandLight: "var(--brand-light)",
+        gold: "var(--institutional-gold)",
+        goldSoft: "var(--institutional-gold-soft)",
         background: "var(--background)",
         foreground: "var(--foreground)",
         card: "var(--card)",
@@ -43,10 +46,11 @@ const config: Config = {
         "sidebar-ring": "var(--ring)"
       },
       boxShadow: {
-        subtle: "0 1px 2px rgb(15 23 42 / 0.06)",
-        panel: "0 10px 30px rgb(15 23 42 / 0.08)",
-        md: "0 4px 6px -1px rgb(15 23 42 / 0.10), 0 2px 4px -2px rgb(15 23 42 / 0.10)",
-        lg: "0 10px 15px -3px rgb(15 23 42 / 0.10), 0 4px 6px -4px rgb(15 23 42 / 0.10)"
+        subtle: "0 1px 2px rgba(30, 58, 95, 0.06)",
+        card: "0 4px 6px -1px rgba(30, 58, 95, 0.08), 0 2px 4px -2px rgba(30, 58, 95, 0.05)",
+        panel: "0 4px 6px -1px rgba(30, 58, 95, 0.08), 0 2px 4px -2px rgba(30, 58, 95, 0.05)",
+        md: "0 4px 6px -1px rgba(30, 58, 95, 0.08), 0 2px 4px -2px rgba(30, 58, 95, 0.05)",
+        lg: "0 10px 15px -3px rgba(30, 58, 95, 0.10), 0 4px 6px -4px rgba(30, 58, 95, 0.06)"
       },
       borderRadius: {
         sm: "calc(var(--radius) - 4px)",

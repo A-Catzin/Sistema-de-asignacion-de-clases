@@ -83,11 +83,11 @@ export default async function DashboardPage({
           <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">Panel principal</h1>
           <p className="text-sm leading-6 text-muted">Hola, {user.displayName}. Elige qué quieres hacer hoy.</p>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+            <span className="chip-success">
               <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
               Sesión verificada
             </span>
-            <span className="inline-flex items-center rounded-md border border-line-subtle bg-brandSoft px-2.5 py-0.5 text-xs font-semibold text-brand">
+            <span className="chip-gold">
               {roleLabels[user.role]}
             </span>
           </div>
@@ -100,7 +100,7 @@ export default async function DashboardPage({
       {moduleBlockedNotice ? (
         <div
           role="alert"
-          className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+          className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900 shadow-subtle dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
         >
           El módulo solicitado está bloqueado temporalmente para tu cuenta. Consulta con
           Superadministración si necesitas acceso.
@@ -126,13 +126,15 @@ export default async function DashboardPage({
                       const { description, icon: Icon } = moduleDetails[mod.key];
                       return (
                         <li key={mod.key}>
-                          <Link href={mod.href} aria-label={mod.label} className="module-entry focus-ring">
-                            <Icon aria-hidden="true" data-module-icon className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
+                          <Link href={mod.href} className="module-entry focus-ring">
+                            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#e8edf5] text-[#1e3a5f] dark:bg-brandSoft dark:text-brand">
+                              <Icon aria-hidden="true" data-module-icon className="h-5 w-5" />
+                            </span>
                             <span className="min-w-0">
                               <span className="block text-base font-semibold text-ink">{mod.label}</span>
-                              <span className="mt-1.5 block text-sm leading-5 text-muted">{description}</span>
+                              <span className="mt-1 block text-sm leading-5 text-muted">{description}</span>
                             </span>
-                            <ArrowRight aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-brand" />
+                            <ArrowRight aria-hidden="true" className="mt-2 h-4 w-4 shrink-0 text-slate-400" />
                           </Link>
                         </li>
                       );
@@ -150,15 +152,19 @@ export default async function DashboardPage({
       </section>
 
       {visibleImports.length > 0 ? (
-        <section aria-labelledby="dashboard-imports" className="border-t border-line pt-5">
-          <div className="flex items-center gap-2">
-            <Upload aria-hidden="true" className="size-4 text-brand" />
-            <h2 id="dashboard-imports" className="font-semibold text-ink">Importar CSV</h2>
+        <section aria-labelledby="dashboard-imports" className="sed-card p-6">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex size-9 items-center justify-center rounded-xl bg-[#e8edf5] text-[#1e3a5f] dark:bg-brandSoft dark:text-brand">
+              <Upload aria-hidden="true" className="size-4" />
+            </span>
+            <div>
+              <h2 id="dashboard-imports" className="text-base font-semibold text-ink">Importar catálogos desde CSV</h2>
+              <p className="text-sm text-muted">Abre el módulo correspondiente para descargar su plantilla oficial o subir un archivo.</p>
+            </div>
           </div>
-          <p className="mt-1 text-sm text-muted">Abre el formulario de cada catálogo para descargar su plantilla o cargar un archivo CSV.</p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-4 flex flex-wrap gap-2.5">
             {visibleImports.map(({ kind, href, label }) => (
-              <Link key={kind} href={href} className="focus-ring inline-flex min-h-10 items-center rounded-md border border-line bg-panel px-3 text-sm font-semibold text-brand hover:bg-brandSoft">
+              <Link key={kind} href={href} className="focus-ring inline-flex min-h-[44px] items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-[#1e3a5f] shadow-subtle transition-colors hover:border-[#d1dbeb] hover:bg-[#e8edf5] dark:border-line dark:bg-secondary dark:text-brand">
                 {label}
               </Link>
             ))}

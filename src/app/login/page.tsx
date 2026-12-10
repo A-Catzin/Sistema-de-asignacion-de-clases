@@ -206,7 +206,7 @@ export default async function LoginPage({
 
       <section
         aria-labelledby="landing-overview-heading"
-        className="border-t border-line pt-8"
+        className="pt-2"
       >
         <h2
           id="landing-overview-heading"
@@ -214,10 +214,10 @@ export default async function LoginPage({
         >
           Gestión académica pensada para el ciclo escolar
         </h2>
-        <div className="mt-5 grid gap-6 md:grid-cols-3 md:gap-8">
+        <div className="mt-5 grid gap-5 md:grid-cols-3">
           {overviewPillars.map((pillar) => (
-            <div key={pillar.title} className="space-y-2 border-t border-line-subtle pt-4">
-              <h3 className="text-base font-semibold text-ink">{pillar.title}</h3>
+            <div key={pillar.title} className="sed-card space-y-2 p-6">
+              <h3 className="text-base font-semibold text-[#1e3a5f] dark:text-brand">{pillar.title}</h3>
               <p className="text-sm leading-6 text-muted">{pillar.description}</p>
             </div>
           ))}
