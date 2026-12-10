@@ -126,7 +126,7 @@ export default async function DashboardPage({
                       const { description, icon: Icon } = moduleDetails[mod.key];
                       return (
                         <li key={mod.key}>
-                          <Link href={mod.href} className="module-entry focus-ring">
+                          <Link href={mod.href} aria-label={mod.label} className="module-entry focus-ring">
                             <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#e8edf5] text-[#1e3a5f] dark:bg-brandSoft dark:text-brand">
                               <Icon aria-hidden="true" data-module-icon className="h-5 w-5" />
                             </span>
