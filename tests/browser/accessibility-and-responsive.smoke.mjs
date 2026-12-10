@@ -217,7 +217,7 @@ test("T26/K10 accessibility, WCAG 2.2 AA contrast, keyboard focus, font fallback
   assert.equal(await themeToggle.getAttribute("aria-pressed"), "false");
   await themeToggle.click();
   await desktopPage.waitForFunction(() => document.documentElement.classList.contains("dark"));
-  await desktopPage.getByRole("link", { name: "Horarios", exact: true }).click();
+  await desktopPage.locator("main").getByRole("link", { name: "Horarios", exact: true }).click();
   await desktopPage.waitForURL(`${base}/horarios`);
   await desktopPage.reload();
   assert.equal(await themeToggle.getAttribute("aria-pressed"), "true");

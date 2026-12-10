@@ -187,7 +187,6 @@ export function AppShell({
                       <li key={mod.key}>
                         <Link
                           href={mod.href}
-                          aria-label={`Ir a ${mod.label}`}
                           onClick={onNavigate}
                           aria-current={active ? "page" : undefined}
                           className={cn(
@@ -332,7 +331,6 @@ export function AppShell({
                   <Link
                     key={mod.key}
                     href={mod.href}
-                    aria-label={`Ir a ${mod.label}`}
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "focus-ring inline-flex min-h-[38px] shrink-0 items-center rounded-xl px-2.5 text-sm transition-colors",

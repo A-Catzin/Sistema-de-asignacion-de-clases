@@ -65,7 +65,7 @@ test("desktop and mobile planning: prepare a group, enforce scope, and retain it
   ]);
   await Promise.all([login(desktop, "admin", id), login(mobile, "coordinator", id)]);
   await page.goto(base + "/dashboard");
-  await page.getByRole("link", { name: "Planificación de grupos" }).click();
+  await page.locator("main").getByRole("link", { name: "Planificación de grupos" }).click();
   await page.getByRole("heading", { name: "Planificación de grupos" }).waitFor();
   await page.getByLabel("Carrera", { exact: true }).selectOption(id);
   await page.getByRole("button", { name: "Filtrar grupos" }).click();
@@ -164,7 +164,7 @@ test("T18 cohort workspace: correct manual history and create the initial group"
   assert.equal(active.size, 1, "run with the planning smoke fixture's active cycle");
   await login(context, "coordinator", id);
   await page.goto(base + "/dashboard");
-  await page.getByRole("link", { name: "Cohortes e historial" }).click();
+  await page.locator("main").getByRole("link", { name: "Cohortes e historial" }).click();
   const create = page.getByRole("form", { name: "Crear cohorte" });
   await create.getByLabel("Nombre de la cohorte").fill(name);
   await create.getByLabel("Cuatrimestre actual").fill("2");
@@ -300,7 +300,7 @@ test("T20 schedules separate university and work views on mobile", async t => {
   await fixture.commit();
   await login(context, "coordinator", careerId);
   await page.goto(base + "/dashboard");
-  await page.getByRole("link", { name: "Horarios", exact: true }).click();
+  await page.locator("main").getByRole("link", { name: "Horarios", exact: true }).click();
   await page.getByRole("heading", { name: "Horarios", exact: true }).waitFor();
   await page.goto(base + "/horarios?group=" + id + "-external&day=6");
   await page.getByRole("heading", { name: definedName }).waitFor();
@@ -374,7 +374,7 @@ test("dedicated /asignaciones workspace edits blank and occupied Cuadro cells fo
   ]);
   await login(ctx, "coordinator", id);
   await page.goto(base + "/dashboard");
-  await page.getByRole("link", { name: "Asignación de docentes", exact: true }).click();
+  await page.locator("main").getByRole("link", { name: "Asignación de docentes", exact: true }).click();
   await page.getByRole("heading", { name: "Asignación de docentes", exact: true }).waitFor();
 
   // 0. Foreign career groups must stay isolated from Grupos mode and internal foreign IDs must never serialize.

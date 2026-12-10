@@ -80,7 +80,7 @@ test("T21-T24 & RF-04b desktop/mobile: real login, reports/CSV, incomplete data,
   const firstLine = csvBody.replace(/^\uFEFF/, "").split(/\r?\n/)[0];
   assert.equal(firstLine, "Ciclo,Carrera,Grupo,Modalidad,Turno,Materia,Docente,Dia,Hora,Aula");
 
-  await superPage.getByRole("link", { name: "Datos incompletos" }).click();
+  await superPage.locator("main").getByRole("link", { name: "Datos incompletos" }).click();
   await superPage.waitForURL((url) => url.pathname === "/datos-incompletos");
   assert.ok(
     await superPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
