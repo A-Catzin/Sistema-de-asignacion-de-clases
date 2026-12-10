@@ -1,0 +1,3 @@
+"Nombre","Correo","HorasMaximas","Especialidades","Notas"
+"Mtro. Daniel Vega QA","daniel.vega.qa@ejemplo.test","10","MAT","Docente válido de prueba"
+"","correo-invalido","-4","NO_EXISTE","Fila inválida intencional"

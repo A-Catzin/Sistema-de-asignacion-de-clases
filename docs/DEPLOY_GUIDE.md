@@ -93,7 +93,7 @@ Con `U=https://<dominio-público>`:
 |---|---|
 | `curl $U/api/health` | `200` |
 | `curl $U/api/health/ready` | `200` con `{"status":"ready","checks":{"firestore":"ok","auth":"ok"}}`. Un `503` indica cuál falló. |
-| `/login` en el navegador | Muestra **Entrar con Google** y ningún campo de contraseña. |
+| `/login` en el navegador | Muestra el botón **Google** con el logotipo institucional del TUP y ningún campo de contraseña. |
 | `POST $U/api/admin/bootstrap` sin código, con `Origin: $U` y `X-Requested-With: XMLHttpRequest` | `403` con `invalid-bootstrap-token`, o `bootstrap-disabled` tras retirar el secreto. Si responde `origin-mismatch`, revisar `APP_ORIGIN`. |
 | Inicio de sesión con Google | La cuenta superadministradora entra al panel. |
 

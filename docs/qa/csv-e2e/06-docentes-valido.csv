@@ -1,0 +1,4 @@
+"Nombre","Correo","HorasMaximas","Especialidades","Notas"
+"Mtra. Elena Campos QA","elena.campos.qa@ejemplo.test","18","ING_SIS|POS_ADM","Docente compartida entre QA-ISC y QA-ADM"
+"Ing. Marco Torres QA","marco.torres.qa@ejemplo.test","15","ING_SIS|MAT","Turno matutino y sabatino"
+"Lic. Sofia Paredes QA","sofia.paredes.qa@ejemplo.test","12","POS_ADM","Carrera QA-ADM"

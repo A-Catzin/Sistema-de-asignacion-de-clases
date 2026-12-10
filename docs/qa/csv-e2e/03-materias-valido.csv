@@ -1,0 +1,6 @@
+"Carrera","Clave","Materia","Cuatrimestre","HorasSemanales","PerfilesRequeridos"
+"QA-ISC","QIS01","Arquitectura de Software QA","1","1.5","ING_SIS"
+"QA-ISC","QIS02","Sistemas Operativos QA","1","1.5","ING_SIS"
+"QA-ISC","QIS03","Redes Aplicadas QA","1","1.5","ING_SIS"
+"QA-ADM","QAD01","Fundamentos Administrativos QA","1","1.5","POS_ADM"
+"QA-ADM","QAD02","Contabilidad Aplicada QA","1","1.5","POS_ADM"

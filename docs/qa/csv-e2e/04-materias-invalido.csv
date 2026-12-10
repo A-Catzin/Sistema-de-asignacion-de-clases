@@ -1,0 +1,3 @@
+"Carrera","Clave","Materia","Cuatrimestre","HorasSemanales","PerfilesRequeridos"
+"QA-ISC","QIS04","Bases de Datos QA","2","3","ING_SIS"
+"CARRERA-NO-EXISTE","QXX99","Materia Inválida QA","1","0","PERFIL_INEXISTENTE"
