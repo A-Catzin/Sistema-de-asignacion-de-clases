@@ -158,7 +158,7 @@ export default async function DashboardPage({
               <Upload aria-hidden="true" className="size-4" />
             </span>
             <div>
-              <h2 id="dashboard-imports" className="text-base font-semibold text-ink">Importar catálogos desde CSV</h2>
+              <h2 id="dashboard-imports" className="text-base font-semibold text-ink">Importar CSV</h2>
               <p className="text-sm text-muted">Abre el módulo correspondiente para descargar su plantilla oficial o subir un archivo.</p>
             </div>
           </div>
