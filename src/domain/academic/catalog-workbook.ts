@@ -13,6 +13,8 @@ export type WorkbookSheet = keyof typeof WORKBOOK_SHEETS;
 export const MAX_WORKBOOK_ROWS = 500;
 export const MAX_WORKBOOK_BYTES = 1_000_000;
 export const MAX_WORKBOOK_CELL_LENGTH = 500;
+// 500 × 9 × 500 UTF-16 units at up to 3 UTF-8 bytes, plus the browser JSON structure.
+export const MAX_WORKBOOK_REQUEST_BYTES = 7_000_000;
 
 const rowSchema = z.object({
   sheet: z.enum(["offer", "resources", "groups"]),

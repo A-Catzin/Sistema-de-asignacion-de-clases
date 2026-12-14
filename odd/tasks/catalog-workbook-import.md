@@ -22,3 +22,5 @@ Delivery: one feature branch, no merge or deployment; Vitest and isolated emulat
 - L5. “Puedes hacer el commit y el push?” Isolated the workbook from unrelated local changes in a separate worktree based on main 62489ab. Kept the API, UI, and regression tests together so the change can be reverted without removing the five individual CSV importers.
 
 - L6. The exact workbook changes atop main 62489ab passed production build (including TypeScript), 103 unit tests, the academic-offer integration, and Chromium upload/preview/commit. The feature is one coherent local commit candidate; review and push are separate.
+
+- L7. Native review finding R3-001: a 500-row workbook whose decoded JSON exceeded 1 MB returned 413 (RED). Kept the 1 MB XLSX cap and applied a separately bounded 7 MB cap to the authenticated JSON endpoint. GREEN: large preview without writes, oversized request still 413, production build, 103 unit tests, integration and Chromium.

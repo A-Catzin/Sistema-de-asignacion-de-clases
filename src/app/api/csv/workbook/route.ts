@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { processCatalogWorkbook } from "@/application/csv/catalog-workbook-service";
-import { MAX_WORKBOOK_BYTES } from "@/domain/academic/catalog-workbook";
+import { MAX_WORKBOOK_REQUEST_BYTES } from "@/domain/academic/catalog-workbook";
 import { checkRequestCsrf, noStoreHeaders } from "@/lib/auth/session-cookie";
 import { requireActiveAdmin } from "@/lib/auth/server-scope";
 
@@ -19,9 +19,9 @@ export async function POST(request: NextRequest) {
   try {
     for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
       size += chunk.value.length;
-      if (size > MAX_WORKBOOK_BYTES) {
+      if (size > MAX_WORKBOOK_REQUEST_BYTES) {
         await reader.cancel();
-        return json({ ok: false, error: "Los datos del paquete superan 1 MB." }, 413);
+        return json({ ok: false, error: "La solicitud de importación supera el límite permitido." }, 413);
       }
       text += decoder.decode(chunk.value, { stream: true });
     }

@@ -543,6 +543,21 @@ test("T12: academic offer CRUD, relational validation, scope filtering, and atom
     headers: { Cookie: cookie, "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest", Origin: baseUrl },
     body: JSON.stringify(input)
   });
+  const largeTeacherName = "学".repeat(160);
+  const largeWorkbook = {
+    mode: "preview",
+    rows: Array.from({ length: 500 }, (_, index) => ({
+      sheet: "resources", line: index + 2,
+      cells: ["Docente", largeTeacherName, "", "", "", "文".repeat(500), "", "", ""]
+    }))
+  };
+  assert.ok(Buffer.byteLength(JSON.stringify(largeWorkbook)) > 1_000_000);
+  const largePreview = await requestWorkbook(adminCookie, largeWorkbook);
+  assert.equal(largePreview.status, 200);
+  assert.deepEqual((await largePreview.json()).preview, [{ kind: "teachers", ready: 1, skipped: 499, errors: [] }]);
+  assert.equal((await adminDb.collection("teachers").where("name", "==", largeTeacherName).get()).empty, true);
+  const oversize = await requestWorkbook(adminCookie, { mode: "preview", rows: ["A".repeat(7_000_000)] });
+  assert.equal(oversize.status, 413);
   const cycleRes = await fetch(`${baseUrl}/api/planning`, {
     method: "POST",
     headers: { Cookie: adminCookie, "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest", Origin: baseUrl },
