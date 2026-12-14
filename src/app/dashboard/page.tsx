@@ -5,6 +5,7 @@ import {
   GraduationCap, Layers, ShieldCheck, Upload, UserCheck, Users, type LucideIcon
 } from "lucide-react";
 import { APP_MODULES, type AppModuleKey } from "@/domain/auth/module-access";
+import { CatalogWorkbookPanel } from "@/features/catalog-import/catalog-workbook-panel";
 import { LogoutButton } from "@/features/auth/logout-button";
 import { getCurrentActorScope } from "@/lib/auth/server-scope";
 import { getCurrentServerSession } from "@/lib/auth/server-session";
@@ -197,6 +198,7 @@ export default async function DashboardPage({
               </Link>
             ))}
           </div>
+          {isAdminRole(user.role) ? <CatalogWorkbookPanel /> : null}
         </section>
       ) : null}
     </main>
