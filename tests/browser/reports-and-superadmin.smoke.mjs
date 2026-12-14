@@ -1,8 +1,10 @@
 // Dedicated loopback demo only. Verifies T21-T24 & RF-04b in real desktop + mobile Chromium.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { test } from "node:test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
@@ -61,6 +63,32 @@ test("T21-T24 & RF-04b desktop/mobile: real login, reports/CSV, incomplete data,
   assert.deepEqual(await superImports.getByRole("link").allTextContents(), [
     "Importar carreras", "Importar materias", "Importar docentes", "Importar aulas", "Importar grupos"
   ]);
+  const workbook = superImports.locator("details").filter({ hasText: "Importar paquete académico (Excel)" });
+  await workbook.locator("summary").click();
+  const [template] = await Promise.all([
+    superPage.waitForEvent("download"),
+    workbook.getByRole("button", { name: "Descargar plantilla Excel" }).click()
+  ]);
+  const entries = unzipSync(await readFile(await template.path()));
+  const firstSheet = "xl/worksheets/sheet1.xml";
+  const row = '<row r="2"><c r="A2" t="inlineStr"><is><t>Carrera</t></is></c>' +
+    '<c r="B2" t="inlineStr"><is><t>WB-BROWSER</t></is></c>' +
+    '<c r="C2" t="inlineStr"><is><t>Carrera Excel</t></is></c></row>';
+  entries[firstSheet] = strToU8(strFromU8(entries[firstSheet]).replace("</sheetData>", `${row}</sheetData>`));
+  const resourcesSheet = "xl/worksheets/sheet2.xml";
+  const teacher = '<row r="2"><c r="A2" t="inlineStr"><is><t>Docente</t></is></c>' +
+    '<c r="B2" t="inlineStr"><is><t>Docente Excel</t></is></c>' +
+    `<c r="F2" t="inlineStr"><is><t>${"N".repeat(450)}</t></is></c></row>`;
+  entries[resourcesSheet] = strToU8(strFromU8(entries[resourcesSheet]).replace("</sheetData>", `${teacher}</sheetData>`));
+  await workbook.getByLabel("Archivo del paquete académico").setInputFiles({
+    name: "paquete.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from(zipSync(entries))
+  });
+  await workbook.getByRole("button", { name: "Revisar paquete" }).click();
+  await workbook.getByText("Carreras: 1 por crear, 0 existentes, 0 con error.").waitFor();
+  await workbook.getByText("Docentes: 1 por crear, 0 existentes, 0 con error.").waitFor();
+  await workbook.getByRole("button", { name: "Confirmar importación" }).click();
+  await workbook.getByText("Importación completada.", { exact: true }).waitFor();
   await superImports.getByRole("link", { name: "Importar carreras" }).click();
   await superPage.waitForURL((url) => url.pathname === "/carreras" && url.hash === "#importar-careers");
   await superPage.locator("#importar-careers").getByRole("link", { name: "Descargar plantilla CSV" }).waitFor();
@@ -109,6 +137,7 @@ test("T21-T24 & RF-04b desktop/mobile: real login, reports/CSV, incomplete data,
   assert.deepEqual(await coordImports.getByRole("link").allTextContents(), [
     "Importar materias", "Importar docentes", "Importar grupos"
   ]);
+  assert.equal(await coordImports.getByText("Importar paquete académico (Excel)", { exact: true }).count(), 0);
 
   await coordPage.goto(`${base}/reportes`);
   await coordPage.waitForURL(

@@ -24,7 +24,7 @@ import {
   type Shift
 } from "@/domain/auth/authorization-policy";
 import type { AppModuleKey } from "@/domain/auth/module-access";
-import { parseCsvRecords, serializeCsv } from "@/domain/reports/csv";
+import { parseCsvRecords, serializeCsv, type ParsedCsvRow } from "@/domain/reports/csv";
 import {
   formatMinutesToHhMm,
   MODALITIES,
@@ -135,7 +135,7 @@ function firstCell(values: Readonly<Record<string, string>>, keys: readonly stri
   return "";
 }
 
-function splitTokens(raw: string): string[] {
+export function splitTokens(raw: string): string[] {
   if (!raw.trim()) return [];
   return raw
     .split(/[|,]/g)
@@ -143,13 +143,13 @@ function splitTokens(raw: string): string[] {
     .filter(Boolean);
 }
 
-function normalizeLookup(raw: string): string {
+export function normalizeLookup(raw: string): string {
   return normalizeTextKey(raw)
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 }
 
-function resolveModalityAndShift(
+export function resolveModalityAndShift(
   rawModality: string,
   rawShift: string
 ): { modality: Modality; shift: Shift } | null {
@@ -726,6 +726,18 @@ export async function importCsvByKind(
 
   const { kind, csvText } = parsedPayload.data;
 
+  const denied = validateCatalogImportAccess(actor, kind);
+  if (denied) return denied;
+  const parsedCsv = parseCsvRecords(csvText, 500);
+  if (!parsedCsv.ok) {
+    return fail(400, "invalid-csv", parsedCsv.error);
+  }
+
+  return importCatalogRows(actor, kind, parsedCsv.rows, correlationId);
+}
+
+export function validateCatalogImportAccess(actor: ActorScope, kind: CsvImportKind): CsvFailure | null {
+  if (!assertActiveActor(actor).ok) return fail(401, "unauthenticated-or-inactive", "No autorizado para importar.");
   // Enforce module access and role policy per entity.
   if (kind === "careers") {
     if (!canAccessModule(actor, "carreras").ok) {
@@ -761,11 +773,14 @@ export async function importCsvByKind(
     }
   }
 
-  const parsedCsv = parseCsvRecords(csvText, 500);
-  if (!parsedCsv.ok) {
-    return fail(400, "invalid-csv", parsedCsv.error);
-  }
+  return null;
+}
 
+export async function importCatalogRows(
+  actor: ActorScope, kind: CsvImportKind, rows: readonly ParsedCsvRow[], correlationId: string = randomUUID()
+): Promise<CsvImportSuccess | CsvFailure> {
+  const denied = validateCatalogImportAccess(actor, kind);
+  if (denied) return denied;
   const db = getAdminFirestore();
   const errors: Array<{ line: number; message: string }> = [];
   let createdCount = 0;
@@ -776,7 +791,7 @@ export async function importCsvByKind(
     if (!catalog.ok) return fail(catalog.status, catalog.reason, catalog.error);
     const activeByCode = new Map(catalog.careers.map((career) => [normalizeCareerCode(career.code), career.active]));
 
-    for (const row of parsedCsv.rows) {
+    for (const row of rows) {
       const code = normalizeCareerCode(firstCell(row.values, ["codigo", "clavecarrera", "codigodeprueba"]));
       const name = firstCell(row.values, ["nombre", "carrera", "carreraenorigen"]);
       if (!code || !name) {
@@ -801,7 +816,7 @@ export async function importCsvByKind(
 
     return {
       ok: true,
-      summary: { kind, totalRows: parsedCsv.rows.length, createdCount, skippedOrLinkedCount, errorCount: errors.length, errors }
+      summary: { kind, totalRows: rows.length, createdCount, skippedOrLinkedCount, errorCount: errors.length, errors }
     };
   }
 
@@ -819,7 +834,7 @@ export async function importCsvByKind(
     let currentActor = actor!;
     const actorIsAdmin = isAdminRole(currentActor.role);
 
-    for (const row of parsedCsv.rows) {
+    for (const row of rows) {
       const name = firstCell(row.values, ["nombre", "docente", "nombrecompleto"]);
       if (!name || name.length < 2) {
         errors.push({ line: row.lineNumber, message: "Falta el nombre del docente (mínimo 2 caracteres)." });
@@ -891,7 +906,7 @@ export async function importCsvByKind(
       ok: true,
       summary: {
         kind,
-        totalRows: parsedCsv.rows.length,
+        totalRows: rows.length,
         createdCount,
         skippedOrLinkedCount,
         errorCount: errors.length,
@@ -941,7 +956,7 @@ export async function importCsvByKind(
       if (cid && q && normName) existingNameSet.add(`${cid}__${q}__${normName}`);
     }
 
-    for (const row of parsedCsv.rows) {
+    for (const row of rows) {
       const rawCareer = firstCell(row.values, ["carrera", "codigocarrera", "clavecarrera"]);
       const rawCode = firstCell(row.values, ["clave", "codigo", "clavemateria"]);
       const name = firstCell(row.values, ["materia", "nombre", "nombremateria"]);
@@ -1046,7 +1061,7 @@ export async function importCsvByKind(
       ok: true,
       summary: {
         kind,
-        totalRows: parsedCsv.rows.length,
+        totalRows: rows.length,
         createdCount,
         skippedOrLinkedCount,
         errorCount: errors.length,
@@ -1124,7 +1139,7 @@ export async function importCsvByKind(
       existingGroupKeys.add(key);
     }
 
-    for (const row of parsedCsv.rows) {
+    for (const row of rows) {
       const rawCareer = firstCell(row.values, ["carrera", "codigocarrera"]);
       const groupName = firstCell(row.values, ["grupo", "nombre", "nombregrupo"]);
       const rawQuarter = firstCell(row.values, ["cuatrimestre", "cuatri", "semestre"]);
@@ -1255,7 +1270,7 @@ export async function importCsvByKind(
       ok: true,
       summary: {
         kind,
-        totalRows: parsedCsv.rows.length,
+        totalRows: rows.length,
         createdCount,
         skippedOrLinkedCount,
         errorCount: errors.length,
@@ -1272,7 +1287,7 @@ export async function importCsvByKind(
     )
   );
 
-  for (const row of parsedCsv.rows) {
+  for (const row of rows) {
     const name = firstCell(row.values, ["aula", "nombre", "salon"]);
     if (!name || name.length < 2) {
       errors.push({ line: row.lineNumber, message: "Falta el nombre del aula (mínimo 2 caracteres)." });
@@ -1325,7 +1340,7 @@ export async function importCsvByKind(
     ok: true,
     summary: {
       kind,
-      totalRows: parsedCsv.rows.length,
+      totalRows: rows.length,
       createdCount,
       skippedOrLinkedCount,
       errorCount: errors.length,

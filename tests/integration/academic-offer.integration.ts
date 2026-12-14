@@ -527,6 +527,70 @@ test("T12: academic offer CRUD, relational validation, scope filtering, and atom
   assert.match(inactiveSummary.errors[0].message, /inactiva/);
   assert.equal((await inactiveCareer.get()).get("active"), false);
 
+  // Workbook preview is read-only and confirmation can resolve workbook-created prerequisites.
+  const wbCode = `WB-${runId.toUpperCase()}`;
+  const workbookNotes = "N".repeat(450);
+  const workbookTeacherEmail = `wb-${runId}@institucion.test`;
+  const wbRows = [
+    { sheet: "offer", line: 2, cells: ["Carrera", wbCode, "Carrera paquete", "", "", "", "", "", ""] },
+    { sheet: "offer", line: 3, cells: ["Materia", "", "", wbCode, "WB_01", "Materia paquete", "1", "1.5", ""] },
+    { sheet: "resources", line: 2, cells: ["Aula", "", "", "", "", "", `Sala ${wbCode}`, "", "25"] },
+    { sheet: "resources", line: 3, cells: ["Docente", `Docente ${wbCode}`, workbookTeacherEmail, "10", "", workbookNotes, "", "", ""] },
+    { sheet: "groups", line: 2, cells: [wbCode, "Grupo paquete", "1", "escolarizado", "matutino", `Sala ${wbCode}`, "", "WB_01"] }
+  ];
+  const requestWorkbook = (cookie: string, input: object) => fetch(`${baseUrl}/api/csv/workbook`, {
+    method: "POST",
+    headers: { Cookie: cookie, "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest", Origin: baseUrl },
+    body: JSON.stringify(input)
+  });
+  const cycleRes = await fetch(`${baseUrl}/api/planning`, {
+    method: "POST",
+    headers: { Cookie: adminCookie, "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest", Origin: baseUrl },
+    body: JSON.stringify({ action: "create-cycle", code: wbCode, name: "Ciclo paquete", status: "active" })
+  });
+  assert.equal(cycleRes.status, 201);
+  const careerLock = adminDb.collection("careerCodes").doc(wbCode);
+  const inconsistentGroup = { ...wbRows[4], cells: [...wbRows[4].cells.slice(0, 7), "WB 01"] };
+  const rejectedPreview = await requestWorkbook(adminCookie, { mode: "preview", rows: [...wbRows.slice(0, 4), inconsistentGroup] });
+  assert.equal(rejectedPreview.status, 200);
+  const rejectedWorkbook = await rejectedPreview.json();
+  assert.equal(rejectedWorkbook.hasErrors, true);
+  assert.match(rejectedWorkbook.preview.at(-1).errors[0].message, /WB 01/);
+  const invalidCommit = await requestWorkbook(adminCookie, {
+    mode: "commit", rows: [...wbRows.slice(0, 4), inconsistentGroup], fingerprint: rejectedWorkbook.fingerprint
+  });
+  assert.equal(invalidCommit.status, 409);
+  assert.equal((await careerLock.get()).exists, false);
+  const wbPreview = await requestWorkbook(adminCookie, { mode: "preview", rows: wbRows });
+  assert.equal(wbPreview.status, 200);
+  const { preview, fingerprint } = await wbPreview.json();
+  assert.deepEqual(preview.map((item: { kind: string; ready: number }) => [item.kind, item.ready]),
+    [["careers", 1], ["classrooms", 1], ["teachers", 1], ["subjects", 1], ["groups", 1]]);
+  assert.equal((await careerLock.get()).exists, false);
+  assert.equal((await requestWorkbook(coordCookie, { mode: "commit", rows: wbRows, fingerprint })).status, 403);
+  assert.equal((await requestWorkbook(adminCookie, { mode: "commit", rows: wbRows.slice(0, 1), fingerprint })).status, 409);
+  assert.equal((await careerLock.get()).exists, false);
+  const applied = await requestWorkbook(adminCookie, { mode: "commit", rows: wbRows, fingerprint });
+  assert.equal(applied.status, 200);
+  const result = await applied.json();
+  assert.equal(result.complete, true);
+  assert.deepEqual(result.results.map((item: { createdCount: number }) => item.createdCount), [1, 1, 1, 1, 1]);
+  const wbCareerId = (await careerLock.get()).get("careerId");
+  const workbookGroups = await adminDb.collection("groups").where("careerId", "==", wbCareerId).get();
+  assert.equal(workbookGroups.size, 1);
+  const workbookTeachers = await adminDb.collection("teachers").where("name", "==", `Docente ${wbCode}`).get();
+  assert.equal(workbookTeachers.docs[0].get("notes"), workbookNotes);
+  const sameEmail = { ...wbRows[3], cells: ["Docente", `Otro nombre ${wbCode}`, workbookTeacherEmail.toUpperCase(), "10", "", "", "", "", ""] };
+  const teacherPreview = await requestWorkbook(adminCookie, { mode: "preview", rows: [sameEmail] });
+  assert.equal((await teacherPreview.json()).preview[0].skipped, 1);
+  await adminDb.collection("groups").doc().set({ ...workbookGroups.docs[0].data(), name: "Grupo previo eliminado", deleted: true });
+  const replacedGroup = { ...wbRows[4], cells: [wbCode, "Grupo previo eliminado", ...wbRows[4].cells.slice(2)] };
+  const replacementPreview = await requestWorkbook(adminCookie, { mode: "preview", rows: [replacedGroup] });
+  assert.equal((await replacementPreview.json()).preview[0].ready, 1);
+  const invalidRows = [{ sheet: "groups", line: 7, cells: [wbCode, "Otro grupo", "1", "escolarizado", "matutino", "", "", "MISSING"] }];
+  const invalidPreview = await requestWorkbook(adminCookie, { mode: "preview", rows: invalidRows });
+  assert.deepEqual((await invalidPreview.json()).preview[0].errors.map((issue: { line: number }) => issue.line), [7]);
+
   // Cleanup synthetic docs & users.
   const subjectIdsToClean = [iscSub.id, admSub.id, coordOwnSub.id, ...importedSubjects.docs.map(doc => doc.id)];
   const auditToDelete = await adminDb
