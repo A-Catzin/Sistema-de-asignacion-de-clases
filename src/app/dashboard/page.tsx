@@ -5,7 +5,6 @@ import {
   GraduationCap, Layers, ShieldCheck, Upload, UserCheck, Users, type LucideIcon
 } from "lucide-react";
 import { APP_MODULES, type AppModuleKey } from "@/domain/auth/module-access";
-import { CatalogWorkbookPanel } from "@/features/catalog-import/catalog-workbook-panel";
 import { LogoutButton } from "@/features/auth/logout-button";
 import { getCurrentActorScope } from "@/lib/auth/server-scope";
 import { getCurrentServerSession } from "@/lib/auth/server-session";
@@ -153,6 +152,34 @@ export default async function DashboardPage({
       </section>
 
       {visibleImports.length > 0 ? (
+        <section
+          aria-labelledby="guided-import-heading"
+          className="sed-card flex flex-wrap items-center justify-between gap-4 p-6"
+        >
+          <div className="flex items-start gap-3.5">
+            <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#fef9ee] text-[#8a5a00] dark:bg-[#2e2412] dark:text-[#f8c76b]">
+              <Upload aria-hidden="true" className="size-5" />
+            </span>
+            <div className="space-y-1">
+              <h2 id="guided-import-heading" className="text-base font-bold text-ink">
+                ¿Primera vez cargando datos del ciclo?
+              </h2>
+              <p className="max-w-xl text-sm text-muted">
+                Usa el asistente paso a paso para subir carreras, materias, docentes, aulas y grupos en el orden correcto sin errores.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/cargar-datos"
+            className="focus-ring inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#1e3a5f] px-5 text-sm font-semibold text-white shadow-subtle transition-colors hover:bg-[#182e4c]"
+          >
+            Abrir asistente de carga
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+        </section>
+      ) : null}
+
+      {visibleImports.length > 0 ? (
         <section aria-labelledby="dashboard-imports" className="sed-card p-6">
           <div className="flex items-center gap-2.5">
             <span className="inline-flex size-9 items-center justify-center rounded-xl bg-[#e8edf5] text-[#1e3a5f] dark:bg-brandSoft dark:text-brand">
@@ -170,7 +197,6 @@ export default async function DashboardPage({
               </Link>
             ))}
           </div>
-          {isAdminRole(user.role) ? <CatalogWorkbookPanel /> : null}
         </section>
       ) : null}
     </main>

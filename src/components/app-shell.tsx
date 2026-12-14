@@ -17,6 +17,7 @@ import {
   LayoutDashboard,
   Menu,
   ShieldCheck,
+  Upload,
   Users,
   X,
   type LucideIcon
@@ -154,6 +155,21 @@ export function AppShell({
         >
           <LayoutDashboard className="size-4 shrink-0" aria-hidden="true" />
           <span>Panel principal</span>
+        </Link>
+
+        <Link
+          href="/cargar-datos"
+          onClick={onNavigate}
+          aria-current={isActiveRoute("/cargar-datos") ? "page" : undefined}
+          className={cn(
+            "focus-ring flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-sm transition-colors",
+            isActiveRoute("/cargar-datos")
+              ? "bg-[#1e3a5f]/10 font-semibold text-[#1e3a5f] dark:bg-brandSoft dark:text-brand"
+              : "font-medium text-slate-600 hover:bg-[#e8edf5]/60 hover:text-[#1e3a5f] dark:text-slate-300 dark:hover:bg-slate-800"
+          )}
+        >
+          <Upload className="size-4 shrink-0" aria-hidden="true" />
+          <span>Carga guiada</span>
         </Link>
 
         {NAV_SECTIONS.map((section) => {
@@ -325,6 +341,18 @@ export function AppShell({
               >
                 Panel
               </Link>
+              <Link
+                href="/cargar-datos"
+                aria-current={isActiveRoute("/cargar-datos") ? "page" : undefined}
+                className={cn(
+                  "focus-ring inline-flex min-h-[38px] shrink-0 items-center rounded-xl px-2.5 text-sm transition-colors",
+                  isActiveRoute("/cargar-datos")
+                    ? "bg-[#1e3a5f]/10 font-semibold text-[#1e3a5f] dark:bg-brandSoft dark:text-brand"
+                    : "font-medium text-slate-600 hover:bg-[#e8edf5]/60 hover:text-[#1e3a5f] dark:text-slate-300"
+                )}
+              >
+                Cargar datos
+              </Link>
               {visibleModules.map((mod) => {
                 const active = isActiveRoute(mod.href);
                 return (
@@ -379,6 +407,18 @@ export function AppShell({
                 )}
               >
                 Panel principal
+              </Link>
+              <Link
+                href="/cargar-datos"
+                onClick={() => setMobileMenuOpen(false)}
+                className={cn(
+                  "focus-ring flex min-h-[44px] items-center rounded-xl px-3 text-sm",
+                  isActiveRoute("/cargar-datos")
+                    ? "bg-[#1e3a5f]/10 font-semibold text-[#1e3a5f]"
+                    : "font-medium text-slate-600 hover:bg-[#e8edf5]/60"
+                )}
+              >
+                Carga guiada de datos
               </Link>
               {visibleModules.map((mod) => (
                 <Link
