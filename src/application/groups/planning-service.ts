@@ -13,7 +13,7 @@ import { checkGroupFinalization } from "@/domain/groups/group-finalization";
 import { normalizeIsoDateList, validateCycleModuleSchedule } from "@/domain/schedules/schedule-catalog";
 import { queueAuditEventInTransaction } from "@/infrastructure/audit/audit-store";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
-import { isFirestoreContentionError } from "@/infrastructure/firebase/query-utils";
+import { isFirestoreContentionError, runTransactionWithEmulatorRetry } from "@/infrastructure/firebase/query-utils";
 
 const documentId = z.string().regex(/^[a-z\d][a-z\d_-]{0,119}$/i);
 const statuses = z.enum(["draft", "review", "final", "archived"]);
@@ -240,7 +240,7 @@ async function changeMembership(actor: NonNullable<ActorScope>, input: z.infer<t
   const db = getAdminFirestore();
   const group = db.collection("groups").doc(input.groupId);
   const ref = db.collection("groupSubjects").doc(`${group.id}__${input.subjectId}`);
-  return db.runTransaction(async tx => {
+  return runTransactionWithEmulatorRetry(db, async tx => {
     const raw = (await tx.get(group)).data();
     const parsed = groupRecord.safeParse(raw);
     if (!parsed.success) return missingGroup();
@@ -259,7 +259,9 @@ async function changeMembership(actor: NonNullable<ActorScope>, input: z.infer<t
       if (!member) return failure(400, "invalid-group-subject", "Elige una materia activa de esta carrera.");
       const existing = await tx.get(db.collection("groupSubjects").where("groupId", "==", group.id).where("status", "==", "active").limit(50));
       if (existing.size >= 50) return failure(409, "group-subject-limit", "El grupo ya tiene 50 materias activas.");
-      if (raw?.cohortGroupId) {
+      if (typeof raw?.cohortGroupId === "string" && raw.cohortGroupId.length > 0) {
+        // Read the cohort doc so concurrent manual-history edits (which bump historyRevision) serialize with this write.
+        await tx.get(db.collection("cohorts").doc(raw.cohortGroupId));
         const history = await tx.get(db.collection("cohortSubjectHistory").where("cohortGroupId", "==", raw.cohortGroupId)
           .where("subjectId", "==", input.subjectId).limit(1));
         if (!history.empty) return failure(409, "subject-already-taken", "La cohorte ya cursó esta materia.");

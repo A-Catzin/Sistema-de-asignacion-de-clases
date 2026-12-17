@@ -8,6 +8,7 @@ import { canAccessCohort, validateModalityShift, type ActorScope } from "@/domai
 import { queueAuditEventInTransaction } from "@/infrastructure/audit/audit-store";
 import { isAdminRole } from "@/lib/auth/session-policy";
 import { getAdminFirestore } from "@/infrastructure/firebase/admin";
+import { isFirestoreContentionError, runTransactionWithEmulatorRetry } from "@/infrastructure/firebase/query-utils";
 
 const id = z.string().regex(/^[a-z\d][a-z\d_-]{0,119}$/i);
 const quarter = z.number().int().min(1).max(12);
@@ -90,32 +91,33 @@ export async function mutateCohort(actor: Actor, raw: unknown) {
   const db = getAdminFirestore(),
     collection = db.collection("cohorts"),
     correlationId = randomUUID();
-  if (input.action === "create") {
-    const { careerId, modality, shift, name, currentQuarter } = input;
-    if (!canAccessCohort(actor, "create", careerId).ok) return forbidden();
-    if (!validateModalityShift(modality, shift)) return failure(409, "El turno no es compatible con la modalidad.");
-    const ref = collection.doc();
-    const cohort = {
-      id: ref.id,
-      careerId,
-      modality,
-      shift,
-      name,
-      currentQuarter,
-      status: "active",
-      initialGroupId: null,
-    };
-    return db.runTransaction(async (tx) => {
-      if ((await tx.get(db.collection("careers").doc(careerId))).get("active") !== true)
-        return failure(409, "Selecciona una carrera activa.");
-      tx.create(ref, cohort);
-      audit(tx, actor, "cohort.create", ref.id, correlationId, null, cohort);
-      return success(201, { cohort });
-    });
-  }
+  try {
+    if (input.action === "create") {
+      const { careerId, modality, shift, name, currentQuarter } = input;
+      if (!canAccessCohort(actor, "create", careerId).ok) return forbidden();
+      if (!validateModalityShift(modality, shift)) return failure(409, "El turno no es compatible con la modalidad.");
+      const ref = collection.doc();
+      const cohort = {
+        id: ref.id,
+        careerId,
+        modality,
+        shift,
+        name,
+        currentQuarter,
+        status: "active",
+        initialGroupId: null,
+      };
+      return await runTransactionWithEmulatorRetry(db, async (tx) => {
+        if ((await tx.get(db.collection("careers").doc(careerId))).get("active") !== true)
+          return failure(409, "Selecciona una carrera activa.");
+        tx.create(ref, cohort);
+        audit(tx, actor, "cohort.create", ref.id, correlationId, null, cohort);
+        return success(201, { cohort });
+      });
+    }
 
-  const ref = collection.doc(input.cohortId);
-  return db.runTransaction(async (tx) => {
+    const ref = collection.doc(input.cohortId);
+    return await runTransactionWithEmulatorRetry(db, async (tx) => {
     const result = stored.safeParse((await tx.get(ref)).data());
     if (!result.success) return failure(404, "Cohorte no disponible.");
     const cohort = result.data;
@@ -201,8 +203,14 @@ export async function mutateCohort(actor: Actor, raw: unknown) {
       { subjectIds: before.map((row) => row.subjectId).sort() },
       { subjectIds: after.map((row) => row.subjectId).sort() },
     );
-    return success(200, { manualCount: after.length });
-  });
+      return success(200, { manualCount: after.length });
+    });
+  } catch (err: unknown) {
+    if (isFirestoreContentionError(err)) {
+      return failure(409, "Conflicto de concurrencia en cohortes. Intenta de nuevo.");
+    }
+    throw err;
+  }
 }
 
 

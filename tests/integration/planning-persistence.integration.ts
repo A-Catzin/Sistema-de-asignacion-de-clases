@@ -1126,12 +1126,21 @@ test("T18 initial group links explicitly once and excludes completed subjects", 
       409,
     );
     const raced = await Promise.all([add(competing), correction([past, competing])]);
+    const racedStatuses: [number, number] = [raced[0].status, raced[1].status];
+    const racedBodies = await Promise.all(raced.map((response) => response.text()));
     assert.ok(
       [
         [201, 409],
         [409, 200],
-      ].some(([left, right]) => raced[0].status === left && raced[1].status === right),
+      ].some(([left, right]) => racedStatuses[0] === left && racedStatuses[1] === right),
+      `Expected [201, 409] or [409, 200] for concurrent add-group-subject vs replace-manual-history, got ${JSON.stringify(racedStatuses)} with bodies ${JSON.stringify(racedBodies)}`,
     );
+    const [activeCompeting, historyCompeting] = await Promise.all([
+      db.collection("groupSubjects").doc(`${groupId}__${competing}`).get(),
+      db.collection("cohortSubjectHistory").where("cohortGroupId", "==", cohort.id).where("subjectId", "==", competing).get(),
+    ]);
+    assert.equal(activeCompeting.data()?.status === "active", racedStatuses[0] === 201);
+    assert.equal(!historyCompeting.empty, racedStatuses[1] === 200);
     const pending = await cohortCommand({ ...create, name: "No inicializada" });
     const { cohort: archived } = await pending.json();
     const unlinkedInput = { ...link, cohortGroupId: undefined };
